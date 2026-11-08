@@ -476,7 +476,7 @@ function LandingScreen({
       </div>
 
       <AccentBtn onClick={() => onNext(selectedCategory, query)} disabled={!query.trim()}>
-        Find an expert
+        Tell us more
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="M3 8h10M9 4l4 4-4 4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
@@ -931,7 +931,7 @@ function IntakeScreen({
         disabled={categoryId === 'mental-health' && safetyAnswer !== 'safe'}
         className="mt-auto"
       >
-        {classification.urgentSafetyFlag ? 'Continue (not an emergency)' : 'Find my expert'}
+        {classification.urgentSafetyFlag ? 'Continue (not an emergency)' : 'Continue'}
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="M3 8h10M9 4l4 4-4 4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
@@ -1371,7 +1371,7 @@ function PricingScreen({
           <rect x="2" y="6" width="12" height="9" rx="2" stroke="white" strokeWidth="1.6"/>
           <path d="M5 6V4.5a3 3 0 016 0V6" stroke="white" strokeWidth="1.6"/>
         </svg>
-        Find my expert · £{total} held
+        Find experts · £{total} held
       </AccentBtn>
       <p className="text-center text-[11px] mt-3" style={{ color: 'var(--color-slate-600)' }}>
         Secured by Stripe · 256-bit TLS encryption
