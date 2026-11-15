@@ -123,52 +123,105 @@ export type PetExpert = {
   verificationItems: string[]
 }
 
-// One demo expert per tier, so the person matched always fits the level the client chose.
-export const expertsByTier: Record<ExpertTierId, PetExpert> = {
-  'supervised-candidate': {
-    name: 'Priya Sharma',
-    firstName: 'Priya',
-    title: 'Pet care trainee (supervised)',
-    credentials: 'Peasy Academy candidate · 4 months',
-    location: 'London, UK',
-    rating: '4.81',
-    reviewCount: '21 reviews',
-    image: 'https://images.unsplash.com/photo-1594744803329-e58b31de8bf5?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
-    verificationItems: ['Identity verified', 'Currently in Peasy Academy training', 'Every reply reviewed by a supervisor'],
-  },
-  'academy-expert': {
-    name: 'Natalie Chen',
-    firstName: 'Natalie',
-    title: 'Pet care and puppy training coach',
-    credentials: 'Peasy Academy Expert · Pet care pathway',
-    location: 'London, UK',
-    rating: '4.93',
-    reviewCount: '138 reviews',
-    image: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
-    verificationItems: ['Identity verified', 'Completed the Peasy Academy pet care pathway', 'Scope limited to everyday care, feeding and training'],
-  },
-  'verified-professional': {
-    name: 'Dr Sarah Okafor',
-    firstName: 'Sarah',
-    title: 'Veterinary surgeon',
-    credentials: 'RCVS registered · Small animal · 7 yrs',
-    location: 'Bristol, UK',
-    rating: '4.98',
-    reviewCount: '203 reviews',
-    image: 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
-    verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Scope limited to guidance, not diagnosis or prescribing'],
-  },
-  'senior-verified-professional': {
-    name: 'Dr Maya Patel',
-    firstName: 'Maya',
-    title: 'Veterinary surgeon',
-    credentials: 'RCVS registered · Small animal and behaviour · 11 yrs',
-    location: 'Manchester, UK',
-    rating: '4.96',
-    reviewCount: '192 reviews',
-    image: 'https://images.unsplash.com/photo-1680001370835-14091dcc05f3?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBVSyUyMGZlbWFsZSUyMGRvY3RvciUyMHBvcnRyYWl0JTIwaGVhZHNob3R8ZW58MXx8fHwxNzkxODgyMTQwfDA&ixlib=rb-4.1.0&q=80&w=1080',
-    verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Experienced with complex and long-running cases'],
-  },
+// Demo experts per tier, so the person matched always fits the level the client chose.
+// "Show me someone else" moves to the next one in the list. An empty image shows initials.
+export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
+  'supervised-candidate': [
+    {
+      name: 'Priya Sharma',
+      firstName: 'Priya',
+      title: 'Pet care trainee (supervised)',
+      credentials: 'Peasy Academy candidate · 4 months',
+      location: 'London, UK',
+      rating: '4.81',
+      reviewCount: '21 reviews',
+      image: 'https://images.unsplash.com/photo-1594744803329-e58b31de8bf5?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
+      verificationItems: ['Identity verified', 'Currently in Peasy Academy training', 'Every reply reviewed by a supervisor'],
+    },
+    {
+      name: 'Jordan Ellis',
+      firstName: 'Jordan',
+      title: 'Pet care trainee (supervised)',
+      credentials: 'Peasy Academy candidate · 6 months',
+      location: 'Leeds, UK',
+      rating: '4.77',
+      reviewCount: '17 reviews',
+      image: '',
+      verificationItems: ['Identity verified', 'Currently in Peasy Academy training', 'Every reply reviewed by a supervisor'],
+    },
+  ],
+  'academy-expert': [
+    {
+      name: 'Natalie Chen',
+      firstName: 'Natalie',
+      title: 'Pet care and puppy training coach',
+      credentials: 'Peasy Academy Expert · Pet care pathway',
+      location: 'London, UK',
+      rating: '4.93',
+      reviewCount: '138 reviews',
+      image: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
+      verificationItems: ['Identity verified', 'Completed the Peasy Academy pet care pathway', 'Scope limited to everyday care, feeding and training'],
+    },
+    {
+      name: 'Marcus Reid',
+      firstName: 'Marcus',
+      title: 'Dog and cat behaviour coach',
+      credentials: 'Peasy Academy Expert · Pet care pathway',
+      location: 'Leeds, UK',
+      rating: '4.91',
+      reviewCount: '112 reviews',
+      image: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
+      verificationItems: ['Identity verified', 'Completed the Peasy Academy pet care pathway', 'Scope limited to everyday care, feeding and training'],
+    },
+  ],
+  'verified-professional': [
+    {
+      name: 'Dr Sarah Okafor',
+      firstName: 'Sarah',
+      title: 'Veterinary surgeon',
+      credentials: 'RCVS registered · Small animal · 7 yrs',
+      location: 'Bristol, UK',
+      rating: '4.98',
+      reviewCount: '203 reviews',
+      image: 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
+      verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Scope limited to guidance, not diagnosis or prescribing'],
+    },
+    {
+      name: 'Dr James Whitmore',
+      firstName: 'James',
+      title: 'Veterinary surgeon',
+      credentials: 'RCVS registered · Small animal · 9 yrs',
+      location: 'London, UK',
+      rating: '4.94',
+      reviewCount: '271 reviews',
+      image: 'https://images.unsplash.com/photo-1741241290790-0b69e17888da?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBVSyUyMG1hbGUlMjBwbHVtYmVyJTIwcG9ydHJhaXQlMjBoZWFkc2hvdCUyMHRyYWRlc3BlcnNvbnxlbnwxfHx8fDE3OTE4Nzc0Nzd8MA&ixlib=rb-4.1.0&q=80&w=1080',
+      verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Scope limited to guidance, not diagnosis or prescribing'],
+    },
+  ],
+  'senior-verified-professional': [
+    {
+      name: 'Dr Maya Patel',
+      firstName: 'Maya',
+      title: 'Veterinary surgeon',
+      credentials: 'RCVS registered · Small animal and behaviour · 11 yrs',
+      location: 'Manchester, UK',
+      rating: '4.96',
+      reviewCount: '192 reviews',
+      image: 'https://images.unsplash.com/photo-1680001370835-14091dcc05f3?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBVSyUyMGZlbWFsZSUyMGRvY3RvciUyMHBvcnRyYWl0JTIwaGVhZHNob3R8ZW58MXx8fHwxNzkxODgyMTQwfDA&ixlib=rb-4.1.0&q=80&w=1080',
+      verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Experienced with complex and long-running cases'],
+    },
+    {
+      name: 'Dr Amir Haddad',
+      firstName: 'Amir',
+      title: 'Veterinary surgeon',
+      credentials: 'RCVS registered · Small animal and exotics · 14 yrs',
+      location: 'Glasgow, UK',
+      rating: '4.97',
+      reviewCount: '240 reviews',
+      image: '',
+      verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Experienced with complex and long-running cases'],
+    },
+  ],
 }
 
 // ─── What the client sees for one consultation ────────────────────────────────
@@ -197,10 +250,12 @@ export function buildPetContext(input: {
   tierId: ExpertTierId
   details: PetDetails
   text: string
+  matchIndex?: number
 }): PetContext {
   const species = speciesOptions.find((s) => s.id === input.speciesId) ?? speciesOptions[0]
   const topicLabels = topicsFor(input.topicIds).map((t) => t.label.toLowerCase())
-  const expert = expertsByTier[input.tierId]
+  const experts = expertsByTier[input.tierId]
+  const expert = experts[(input.matchIndex ?? 0) % experts.length]
   const tier = tiers[input.tierId]
   const topicPhrase = topicLabels.length > 0 ? joinWords(topicLabels) : 'general care'
 

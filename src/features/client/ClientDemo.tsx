@@ -31,9 +31,11 @@ import { generateSlots, groupSlotsByDay, type CallSlot } from '../../data/availa
  * "purposeful" rather than "urgent" — trust-building, not alarm-raising.
  */
 
-type Screen = 'landing' | 'intake' | 'pricing' | 'matching' | 'match' | 'chat' | 'complete' | 'history' | 'call-slots' | 'call-confirm' | 'call-upcoming' | 'call-active' | 'call-complete'
+type ConsultFormat = 'chat' | 'call'
 
-const clientScreens: Screen[] = ['landing', 'intake', 'pricing', 'matching', 'match', 'chat', 'complete', 'history', 'call-slots', 'call-confirm', 'call-upcoming', 'call-active', 'call-complete']
+type Screen = 'landing' | 'intake' | 'review' | 'matching' | 'match' | 'chat' | 'complete' | 'history' | 'call-slots' | 'call-confirm' | 'call-upcoming' | 'call-active' | 'call-complete'
+
+const clientScreens: Screen[] = ['landing', 'intake', 'review', 'matching', 'match', 'chat', 'complete', 'history', 'call-slots', 'call-confirm', 'call-upcoming', 'call-active', 'call-complete']
 
 const nonRestorable: Screen[] = ['call-slots', 'call-confirm', 'call-active', 'call-complete']
 
@@ -45,8 +47,9 @@ function getInitialClientScreen(): Screen {
     return 'complete'
   }
   if (nonRestorable.includes(saved as Screen)) return 'landing'
-  // migrate old 'confirm' screen name
+  // migrate old screen names
   if (saved === 'confirm') return 'intake'
+  if (saved === 'pricing') return 'review'
   return clientScreens.includes(saved as Screen) ? saved as Screen : 'landing'
 }
 
@@ -84,6 +87,10 @@ export default function ClientDemo() {
     if (saved && savedScreen && savedScreen !== 'landing' && savedScreen !== 'intake') return saved
     return recommendTierFor(getInitialTopics())
   })
+  const [matchIndex, setMatchIndex] = useState(() => Number(localStorage.getItem('specialist.client.matchIndex')) || 0)
+  const [format, setFormat] = useState<ConsultFormat>(() =>
+    localStorage.getItem('specialist.client.format') === 'call' ? 'call' : 'chat'
+  )
   const [consultationComplete, setConsultationComplete] = useState(
     () => localStorage.getItem('specialist.client.consultationComplete') === 'true'
       || localStorage.getItem('specialist.consultation.status') === 'completed'
@@ -116,6 +123,7 @@ export default function ClientDemo() {
     tierId: selectedTierId,
     details,
     text: requestText,
+    matchIndex,
   })
 
   useEffect(() => {
@@ -138,6 +146,14 @@ export default function ClientDemo() {
   }, [selectedTierId])
 
   useEffect(() => {
+    localStorage.setItem('specialist.client.format', format)
+  }, [format])
+
+  useEffect(() => {
+    localStorage.setItem('specialist.client.matchIndex', String(matchIndex))
+  }, [matchIndex])
+
+  useEffect(() => {
     localStorage.setItem('specialist.client.callSlots', JSON.stringify(callSlots))
   }, [callSlots])
 
@@ -149,9 +165,9 @@ export default function ClientDemo() {
     const previousScreen: Record<Screen, Screen | null> = {
       landing: null,
       intake: 'landing',
-      pricing: 'intake',
-      matching: 'pricing',
-      match: 'pricing',
+      review: 'intake',
+      matching: 'review',
+      match: 'review',
       chat: null,
       complete: 'history',
       history: 'landing',
@@ -182,6 +198,8 @@ export default function ClientDemo() {
               // Clear per-consultation state so it doesn't bleed into the new flow
               setDetails({})
               setRequestText('')
+              setFormat('chat')
+              setMatchIndex(0)
               setConsultationComplete(false)
               setChatReturnScreen('match')
               localStorage.removeItem('specialist.client.consultationComplete')
@@ -198,16 +216,22 @@ export default function ClientDemo() {
             onNext={(nextDetails, nextText) => {
               setDetails(nextDetails)
               setRequestText(nextText)
-              setScreen('pricing')
+              setScreen('review')
             }}
           />
         )}
-        {screen === 'pricing' && (
-          <PricingScreen
+        {screen === 'review' && (
+          <ReviewScreen
             consult={consult}
             topicIds={topicIds}
             tierId={selectedTierId}
+            format={format}
+            details={details}
+            requestText={requestText}
             onTierChange={setSelectedTierId}
+            onFormatChange={setFormat}
+            onEditTags={() => setScreen('landing')}
+            onEditDetails={() => setScreen('intake')}
             onNext={() => setScreen('matching')}
           />
         )}
@@ -222,7 +246,11 @@ export default function ClientDemo() {
           <MatchConfirmationScreen
             consult={consult}
             tierId={selectedTierId}
-            onRematch={() => setScreen('matching')}
+            format={format}
+            onRematch={() => {
+              setMatchIndex((index) => index + 1)
+              setScreen('matching')
+            }}
             onStartChat={() => {
               setChatReturnScreen('match')
               setScreen('chat')
@@ -357,6 +385,21 @@ function ProgressTrack({ total, done }: { total: number; done: number }) {
           style={{ background: i < done ? 'var(--color-accent)' : 'var(--color-slate-800)' }}
         />
       ))}
+    </div>
+  )
+}
+
+function ExpertPhoto({ expert, className }: { expert: { name: string; image: string }; className: string }) {
+  if (expert.image) return <img src={expert.image} alt={expert.name} className={className}/>
+  const initials = expert.name.replace(/^Dr\s+/, '').split(' ').map((word) => word[0]).join('').slice(0, 2)
+  return (
+    <div
+      role="img"
+      aria-label={expert.name}
+      className={`${className} flex items-center justify-center text-[13px] font-semibold flex-shrink-0`}
+      style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+    >
+      {initials}
     </div>
   )
 }
@@ -886,30 +929,47 @@ function TierPicker({
   )
 }
 
-// ─── Screen 3: Pricing ────────────────────────────────────────────────────────
+// ─── Screen 3: Review ────────────────────────────────────────────────────────
 
-function PricingScreen({
+function ReviewScreen({
   consult,
   topicIds,
   tierId,
+  format,
+  details,
+  requestText,
   onTierChange,
+  onFormatChange,
+  onEditTags,
+  onEditDetails,
   onNext,
 }: {
   consult: PetContext
   topicIds: TopicId[]
   tierId: ExpertTierId
+  format: ConsultFormat
+  details: PetDetails
+  requestText: string
   onTierChange: (tierId: ExpertTierId) => void
+  onFormatChange: (format: ConsultFormat) => void
+  onEditTags: () => void
+  onEditDetails: () => void
   onNext: () => void
 }) {
-  const [agreed, setAgreed] = useState(false)
   const [showBreakdown, setShowBreakdown] = useState(false)
   const [showTierPicker, setShowTierPicker] = useState(false)
   const tier = tiers[tierId]
-  const total = tier.price
+  const callPrice = tier.callPrice ?? null
+  // Calls only exist for tiers that have a call price; fall back to chat
+  const activeFormat: ConsultFormat = format === 'call' && callPrice ? 'call' : 'chat'
+  const total = activeFormat === 'call' && callPrice ? callPrice : tier.price
   // One line for everything that isn't the expert's payout: platform costs and VAT
   const serviceFee = +(total - tier.expertPayout).toFixed(2)
   const recommendedId = recommendTierFor(topicIds)
   const eligible = eligibleTiersFor(topicIds)
+  const detailLine = [details.age ? `Age: ${details.age}` : '', details.duration, details.seenVet ? `Seen a vet: ${details.seenVet}` : '']
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -918,35 +978,70 @@ function PricingScreen({
           Step 2 of 2
         </p>
         <h2 className="text-[var(--color-slate-100)] text-[17px] font-semibold leading-tight">
-          Review &amp; authorise
+          Review your request
         </h2>
       </div>
 
       <ProgressTrack total={2} done={2}/>
 
-      {/* Inline tier selection */}
+      {/* What they told us */}
+      <div className="rounded-2xl border mb-5 p-4" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-wide font-semibold mb-1.5" style={{ color: 'var(--color-slate-400)' }}>
+              Your request
+            </p>
+            <p className="text-[14px] font-semibold text-[var(--color-slate-100)]">{consult.petLabel}</p>
+            {detailLine && (
+              <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>{detailLine}</p>
+            )}
+            {requestText.trim() && (
+              <p className="text-[12px] leading-relaxed mt-2 line-clamp-2" style={{ color: 'var(--color-slate-200)' }}>
+                {requestText.trim()}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onEditTags}
+            className="text-[12px] font-semibold flex-shrink-0"
+            style={{ color: 'var(--color-logo-wordmark)' }}
+          >
+            Edit
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onEditDetails}
+          className="text-[11px] font-medium mt-3"
+          style={{ color: 'var(--color-slate-400)' }}
+        >
+          {requestText.trim() || detailLine ? 'Change details' : 'Add more detail'}
+        </button>
+      </div>
+
+      {/* Expert level */}
       <div className="rounded-2xl border mb-5" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
         <div className="flex items-center justify-between gap-3 p-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <TierBadge tierId={tierId} size="md" />
             <div className="min-w-0">
               <p className="text-[13px] font-semibold truncate text-[var(--color-slate-100)]">{tier.name}</p>
-              <p className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>{tier.responseTime}</p>
+              <p className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>
+                {tierId === recommendedId ? 'Recommended for your request · ' : ''}{tier.responseTime}
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 flex-shrink-0">
-            <span className="font-display text-[20px] text-[var(--color-slate-100)] leading-none">£{tier.price}</span>
-            {eligible.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setShowTierPicker(!showTierPicker)}
-                className="text-[12px] font-semibold"
-                style={{ color: 'var(--color-logo-wordmark)' }}
-              >
-                Change
-              </button>
-            )}
-          </div>
+          {eligible.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowTierPicker(!showTierPicker)}
+              className="text-[12px] font-semibold flex-shrink-0"
+              style={{ color: 'var(--color-logo-wordmark)' }}
+            >
+              Change
+            </button>
+          )}
         </div>
 
         {showTierPicker && (
@@ -959,101 +1054,116 @@ function PricingScreen({
         )}
       </div>
 
+      {/* Chat or call */}
+      <div className="mb-5" role="radiogroup" aria-label="How would you like to talk">
+        <p className="text-[11px] font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--color-slate-400)' }}>
+          How would you like to talk?
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {([
+            { id: 'chat' as ConsultFormat, name: 'Chat', detail: 'Message up to 30 min', price: tier.price, available: true },
+            { id: 'call' as ConsultFormat, name: 'Call', detail: callPrice ? '30-min scheduled call' : 'Verified and Senior experts', price: callPrice, available: Boolean(callPrice) },
+          ]).map((option) => {
+            const active = activeFormat === option.id
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={!option.available}
+                onClick={() => onFormatChange(option.id)}
+                className="rounded-2xl border p-3.5 text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{
+                  background: active ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
+                  borderColor: active ? 'var(--color-accent)' : 'var(--color-slate-700)',
+                }}
+              >
+                <span className="flex items-center justify-between">
+                  <span className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{option.name}</span>
+                  {option.price !== null && (
+                    <span className="text-[12px] font-semibold" style={{ color: active ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}>
+                      £{option.price}
+                    </span>
+                  )}
+                </span>
+                <span className="block text-[10px] leading-snug mt-1.5" style={{ color: 'var(--color-slate-400)' }}>
+                  {option.detail}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        {activeFormat === 'chat' && callPrice && (
+          <p className="text-[11px] leading-snug mt-2" style={{ color: 'var(--color-slate-600)' }}>
+            You can switch a chat to a call later. The chat fee counts toward the call.
+          </p>
+        )}
+      </div>
+
       {/* Price card */}
       <div
         className="rounded-3xl p-6 mb-5 border"
         style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
       >
-        <div className="flex items-start justify-between mb-3">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-wide mb-1" style={{ color: 'var(--color-slate-400)' }}>
-              Consultation fee
-            </p>
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-display text-[52px] text-[var(--color-slate-100)] leading-none">
-                £{total}
-              </span>
-              <span className="text-[13px]" style={{ color: 'var(--color-slate-400)' }}>inc. VAT</span>
-            </div>
-          </div>
-          <div
-            className="rounded-2xl p-3 border"
-            style={{ background: 'var(--color-slate-800)', borderColor: 'var(--color-slate-700)' }}
-          >
-            <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-              <rect x="2" y="5" width="18" height="14" rx="3" stroke="var(--color-slate-400)" strokeWidth="1.6"/>
-              <path d="M2 9h18" stroke="var(--color-slate-400)" strokeWidth="1.6"/>
-              <circle cx="6.5" cy="13.5" r="1.5" fill="var(--color-slate-400)"/>
-            </svg>
-          </div>
+        <p className="text-[11px] font-medium uppercase tracking-wide mb-1" style={{ color: 'var(--color-slate-400)' }}>
+          {activeFormat === 'call' ? 'Call fee' : 'Consultation fee'}
+        </p>
+        <div className="flex items-baseline gap-1.5 mb-3">
+          <span className="font-display text-[52px] text-[var(--color-slate-100)] leading-none">£{total}</span>
+          <span className="text-[13px]" style={{ color: 'var(--color-slate-400)' }}>inc. VAT</span>
         </div>
 
-        {/* Call upgrade note */}
-        {tier.callPrice && (
-          <p className="text-[11px] mb-3 leading-snug" style={{ color: 'var(--color-slate-400)' }}>
-            £{tier.price} chat · £{tier.callPrice} call{' '}
-            <span style={{ color: 'var(--color-slate-600)' }}>(can upgrade from chat)</span>
-          </p>
-        )}
-
-        {/* Not-charged-yet notice */}
         <div className="flex items-center gap-2 rounded-xl px-3 py-2 mb-3" style={{ background: 'var(--color-slate-800)' }}>
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
             <circle cx="6.5" cy="6.5" r="5.5" stroke="var(--color-accent)" strokeWidth="1.3"/>
             <path d="M6.5 5.5v3M6.5 4.5h.01" stroke="var(--color-accent)" strokeWidth="1.3" strokeLinecap="round"/>
           </svg>
           <span className="text-[11px] leading-snug" style={{ color: 'var(--color-slate-200)' }}>
-            Your card is not charged yet — only if you accept the match.
+            You pay after you've seen your expert and confirmed.
           </span>
         </div>
 
-        {/* Collapsible fee breakdown */}
-        <button
-          type="button"
-          onClick={() => setShowBreakdown(!showBreakdown)}
-          className="flex items-center gap-1.5 text-[11px] font-semibold mb-2"
-          style={{ color: 'var(--color-logo-wordmark)' }}
-        >
-          {showBreakdown ? 'Hide breakdown' : 'See breakdown'}
-          <svg
-            width="10" height="10" viewBox="0 0 10 10" fill="none"
-            className={`transition-transform duration-200 ${showBreakdown ? 'rotate-180' : ''}`}
-          >
-            <path d="M2 4l3 3 3-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </button>
-
-        {showBreakdown && (
-          <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
-            {[
-              { label: `Expert ${tier.name} (up to 30 min)`, value: `£${tier.expertPayout.toFixed(2)}` },
-              { label: 'Service fee (incl. VAT)',             value: `£${serviceFee.toFixed(2)}` },
-            ].map((row) => (
-              <div key={row.label} className="flex items-center justify-between">
-                <span className="text-[12px]" style={{ color: 'var(--color-slate-400)' }}>{row.label}</span>
-                <span className="text-[12px] font-medium" style={{ color: 'var(--color-slate-200)' }}>{row.value}</span>
-              </div>
-            ))}
-            <div
-              className="flex items-center justify-between pt-2.5 border-t"
-              style={{ borderColor: 'var(--color-slate-800)' }}
+        {activeFormat === 'chat' ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowBreakdown(!showBreakdown)}
+              className="flex items-center gap-1.5 text-[11px] font-semibold mb-2"
+              style={{ color: 'var(--color-logo-wordmark)' }}
             >
-              <span className="text-[13px] font-semibold text-[var(--color-slate-100)]">Total (charged at match)</span>
-              <span className="text-[15px] font-bold" style={{ color: 'var(--color-logo-wordmark)' }}>£{total.toFixed(2)}</span>
-            </div>
-          </div>
-        )}
-      </div>
+              {showBreakdown ? 'Hide breakdown' : 'See breakdown'}
+              <svg
+                width="10" height="10" viewBox="0 0 10 10" fill="none"
+                className={`transition-transform duration-200 ${showBreakdown ? 'rotate-180' : ''}`}
+              >
+                <path d="M2 4l3 3 3-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </button>
 
-      {/* Refund guarantee */}
-      <div className="flex items-center gap-2.5 rounded-2xl px-4 py-3 mb-5 border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="flex-shrink-0">
-          <path d="M8 1.5L2 4v4c0 3.5 2.5 6 6 7 3.5-1 6-3.5 6-7V4L8 1.5z" stroke="var(--color-accent)" strokeWidth="1.4" strokeLinejoin="round"/>
-          <path d="M5.5 8l2 2 3-3" stroke="var(--color-accent)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-        <p className="text-[12px] leading-snug" style={{ color: 'var(--color-slate-200)' }}>
-          <strong style={{ color: 'var(--color-slate-100)' }}>Full refund</strong> if no suitable expert is found.
-        </p>
+            {showBreakdown && (
+              <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
+                {[
+                  { label: `Expert ${tier.name} (up to 30 min)`, value: `£${tier.expertPayout.toFixed(2)}` },
+                  { label: 'Service fee (incl. VAT)', value: `£${serviceFee.toFixed(2)}` },
+                ].map((row) => (
+                  <div key={row.label} className="flex items-center justify-between">
+                    <span className="text-[12px]" style={{ color: 'var(--color-slate-400)' }}>{row.label}</span>
+                    <span className="text-[12px] font-medium" style={{ color: 'var(--color-slate-200)' }}>{row.value}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between pt-2.5 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
+                  <span className="text-[13px] font-semibold text-[var(--color-slate-100)]">Total</span>
+                  <span className="text-[15px] font-bold" style={{ color: 'var(--color-logo-wordmark)' }}>£{total.toFixed(2)}</span>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="text-[11px] leading-snug" style={{ color: 'var(--color-slate-400)' }}>
+            Includes your expert's time, our service fee and VAT. You can cancel for a full refund up to 24 hours before the call.
+          </p>
+        )}
       </div>
 
       {/* What's included */}
@@ -1064,7 +1174,7 @@ function PricingScreen({
         <div className="space-y-2.5">
           {[
             consult.includedExpert,
-            'Secure, encrypted one-to-one chat session',
+            activeFormat === 'call' ? 'A 30-minute call at a time that suits you' : 'Secure, encrypted one-to-one chat session',
             'Written record of advice sent to your email',
             'Free follow-up within 24 hours if needed',
           ].map((item) => (
@@ -1083,59 +1193,14 @@ function PricingScreen({
         </div>
       </div>
 
-      {/* Saved payment method */}
-      <div
-        className="rounded-2xl px-4 py-3.5 mb-5 flex items-center justify-between border"
-        style={{ background: 'var(--color-ground-deep)', borderColor: 'var(--color-slate-700)' }}
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-6 bg-[#1a1f71] rounded-md flex items-center justify-center">
-            <span className="text-white text-[9px] font-black tracking-tight">VISA</span>
-          </div>
-          <div>
-            <p className="text-[var(--color-slate-100)] text-[13px] font-medium">Visa ending 4242</p>
-            <p className="text-[11px]" style={{ color: 'var(--color-slate-600)' }}>Expires 09/27</p>
-          </div>
-        </div>
-        <button className="text-[12px] font-semibold" style={{ color: 'var(--color-logo-wordmark)' }}>
-          Change
-        </button>
-      </div>
-
-      {/* Terms */}
-      <button
-        onClick={() => setAgreed(!agreed)}
-        className="flex items-start gap-3 mb-6 text-left"
-      >
-        <div
-          className="w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-all duration-150"
-          style={{
-            background:  agreed ? 'var(--color-accent)' : 'transparent',
-            borderColor: agreed ? 'var(--color-accent)' : 'var(--color-slate-700)',
-          }}
-        >
-          {agreed && (
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-              <path d="M2 5l2.5 2.5 3.5-4" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          )}
-        </div>
-        <p className="text-[12px] leading-[1.55]" style={{ color: 'var(--color-slate-400)' }}>
-          I authorise Peasy to hold £{total.toFixed(2)} on my card. Nothing is charged until I confirm my matched expert. I have read and agree to the{' '}
-          <span className="underline" style={{ color: 'var(--color-logo-wordmark)' }}>Terms of Service</span> and{' '}
-          <span className="underline" style={{ color: 'var(--color-logo-wordmark)' }}>Privacy Policy</span>.
-        </p>
-      </button>
-
-      <AccentBtn onClick={onNext} disabled={!agreed} className="mt-auto">
+      <AccentBtn onClick={onNext} className="mt-auto">
+        Find experts
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <rect x="2" y="6" width="12" height="9" rx="2" stroke="white" strokeWidth="1.6"/>
-          <path d="M5 6V4.5a3 3 0 016 0V6" stroke="white" strokeWidth="1.6"/>
+          <path d="M3 8h10M9 4l4 4-4 4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
-        Find experts · £{total} held
       </AccentBtn>
       <p className="text-center text-[11px] mt-3" style={{ color: 'var(--color-slate-600)' }}>
-        Secured by Stripe · 256-bit TLS encryption
+        By continuing you agree to the Terms of Service and Privacy Policy
       </p>
     </div>
   )
@@ -1155,10 +1220,10 @@ function MatchingScreen({
   const [step, setStep] = useState(0)
   const tierName = tiers[tierId].name
   const matchingSteps = [
-    'Authorising payment securely',
-    `Searching ${tierName} ${consult.matchingNoun}`,
-    'Checking availability',
-    'Confirming your match',
+    'Reading your request',
+    `Finding ${tierName} ${consult.matchingNoun}`,
+    'Checking who is available now',
+    'Asking an expert to take your request',
   ]
 
   useEffect(() => {
@@ -1250,25 +1315,28 @@ function MatchingScreen({
 function MatchConfirmationScreen({
   consult,
   tierId,
+  format,
   onRematch,
   onStartChat,
   onScheduleCall,
 }: {
   consult: PetContext
   tierId: ExpertTierId
+  format: ConsultFormat
   onRematch: () => void
   onStartChat: () => void
   onScheduleCall: () => void
 }) {
   const expert = consult.expert
   const tier = tiers[tierId]
-  const total = tier.price
+  const isCall = format === 'call' && Boolean(tier.callPrice)
+  const total = isCall && tier.callPrice ? tier.callPrice : tier.price
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
       <div className="pt-2 pb-6">
         <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--color-accent-text)]">
-          Match confirmed
+          Expert found
         </p>
         <h2 className="text-[var(--color-slate-100)] text-[17px] font-semibold leading-tight">
           Your expert is ready
@@ -1278,7 +1346,7 @@ function MatchConfirmationScreen({
       <div className="rounded-3xl p-5 mb-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
         <div className="flex items-center gap-4 mb-5">
           <div className="relative flex-shrink-0">
-            <img src={expert.image} alt={expert.name} className="w-16 h-16 rounded-2xl object-cover"/>
+            <ExpertPhoto expert={expert} className="w-16 h-16 rounded-2xl object-cover"/>
             <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-[var(--color-slate-900)] bg-[var(--color-slate-700)] flex items-center justify-center">
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
                 <path d="M2 5l2 2 4-4" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -1347,7 +1415,9 @@ function MatchConfirmationScreen({
           <span className="text-white text-[9px] font-black tracking-tight">VISA</span>
         </div>
         <p className="text-[12px] leading-snug text-[var(--color-slate-100)]">
-          Confirming will charge <strong>£{total}</strong> to your Visa ending 4242.
+          {isCall
+            ? <>You'll pay <strong>£{total}</strong> to your Visa ending 4242 when you confirm a time.</>
+            : <>Confirming will charge <strong>£{total}</strong> to your Visa ending 4242.</>}
         </p>
       </div>
 
@@ -1356,33 +1426,31 @@ function MatchConfirmationScreen({
         onClick={onRematch}
         className="w-full min-h-11 rounded-2xl mb-3 border border-[var(--color-slate-700)] text-[13px] font-semibold text-[var(--color-slate-400)]"
       >
-        Request another match
+        Show me someone else
       </button>
-      <AccentBtn onClick={onStartChat}>
-        Confirm &amp; pay £{total} · Start chat
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="2" y="6" width="12" height="9" rx="2" stroke="white" strokeWidth="1.6"/>
-          <path d="M5 6V4.5a3 3 0 016 0V6" stroke="white" strokeWidth="1.6"/>
-        </svg>
-      </AccentBtn>
-      {tier.callPrice && (
-        <button
-          type="button"
-          onClick={onScheduleCall}
-          className="w-full min-h-12 rounded-2xl mt-3 border text-[13px] font-semibold flex items-center justify-center gap-2"
-          style={{ borderColor: 'var(--color-slate-700)', color: 'var(--color-slate-200)', background: 'var(--color-slate-900)' }}
-        >
+      {isCall ? (
+        <AccentBtn onClick={onScheduleCall}>
           <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
-            <rect x="1" y="3" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.4"/>
-            <path d="M5 1v3M10 1v3M1 7h13" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+            <rect x="1" y="3" width="13" height="11" rx="2" stroke="white" strokeWidth="1.4"/>
+            <path d="M5 1v3M10 1v3M1 7h13" stroke="white" strokeWidth="1.4" strokeLinecap="round"/>
           </svg>
-          Schedule a 30-min call — £{tier.callPrice}
-        </button>
-      )}
-      {tier.callPrice && (
-        <p className="text-center text-[11px] mt-2" style={{ color: 'var(--color-slate-600)' }}>
-          Chat fee always counts toward a call
-        </p>
+          Choose a time · £{total}
+        </AccentBtn>
+      ) : (
+        <>
+          <AccentBtn onClick={onStartChat}>
+            Confirm &amp; pay £{total} · Start chat
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="6" width="12" height="9" rx="2" stroke="white" strokeWidth="1.6"/>
+              <path d="M5 6V4.5a3 3 0 016 0V6" stroke="white" strokeWidth="1.6"/>
+            </svg>
+          </AccentBtn>
+          {tier.callPrice && (
+            <p className="text-center text-[11px] mt-2" style={{ color: 'var(--color-slate-600)' }}>
+              You can switch to a call later. The chat fee counts toward it.
+            </p>
+          )}
+        </>
       )}
     </div>
   )
@@ -1435,11 +1503,7 @@ function ChatScreen({
           <div className="flex items-center gap-3 flex-1 min-w-0">
             <div className="relative">
               <div className="w-11 h-11 rounded-full overflow-hidden bg-[var(--color-slate-800)]">
-                <img
-                  src={expert.image}
-                  alt={expert.name}
-                  className="w-full h-full object-cover"
-                />
+                <ExpertPhoto expert={expert} className="w-full h-full object-cover"/>
               </div>
               {/* Online dot — accent, communicates live/active state */}
               <div
@@ -1527,11 +1591,7 @@ function ChatScreen({
           >
             {msg.from === 'expert' && (
               <div className="w-7 h-7 rounded-full overflow-hidden flex-shrink-0 mr-2 mt-1 bg-[var(--color-slate-800)]">
-                <img
-                  src={expert.image}
-                  alt={expert.firstName}
-                  className="w-full h-full object-cover"
-                />
+                <ExpertPhoto expert={expert} className="w-full h-full object-cover"/>
               </div>
             )}
 
@@ -1561,11 +1621,7 @@ function ChatScreen({
         {/* Typing indicator — structural panel */}
         <div className="flex items-end gap-2">
           <div className="w-7 h-7 rounded-full overflow-hidden flex-shrink-0 bg-[var(--color-slate-800)]">
-            <img
-              src={expert.image}
-              alt={expert.firstName}
-              className="w-full h-full object-cover"
-            />
+            <ExpertPhoto expert={expert} className="w-full h-full object-cover"/>
           </div>
           <div className="rounded-2xl rounded-bl-md px-4 py-3 border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-800)' }}>
             <div className="flex gap-1.5 items-center">
@@ -1669,7 +1725,7 @@ function ConsultationCompleteScreen({
 
       <div className="rounded-3xl p-5 mb-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
         <div className="flex items-center gap-3 mb-4 pb-4 border-b border-[var(--color-slate-700)]">
-          <img src={expert.image} alt="" className="w-10 h-10 rounded-xl object-cover"/>
+          <ExpertPhoto expert={expert} className="w-10 h-10 rounded-xl object-cover"/>
           <div>
             <p className="text-[13px] font-semibold text-[var(--color-slate-100)]">{expert.name}</p>
             <div className="flex items-center gap-2">
@@ -1802,7 +1858,7 @@ function ConsultationHistoryScreen({
                 </svg>
               </span>
               <span className="flex items-center gap-3">
-                <img src={expert.image} alt="" className="w-10 h-10 rounded-xl object-cover"/>
+                <ExpertPhoto expert={expert} className="w-10 h-10 rounded-xl object-cover"/>
                 <span className="min-w-0">
                   <span className="block text-[13px] font-semibold truncate text-[var(--color-slate-100)]">{expert.name}</span>
                   <span className="block text-[11px] mt-0.5 text-[var(--color-accent-text)]">
@@ -1831,7 +1887,7 @@ function ConsultationHistoryScreen({
         className="w-full rounded-3xl p-5 border text-left bg-[var(--color-slate-900)] border-[var(--color-slate-700)]"
       >
         <span className="flex items-center gap-3 mb-4">
-          <img src={expert.image} alt="" className="w-12 h-12 rounded-xl object-cover"/>
+          <ExpertPhoto expert={expert} className="w-12 h-12 rounded-xl object-cover"/>
           <span className="min-w-0">
             <span className="block text-[14px] font-semibold truncate text-[var(--color-slate-100)]">{expert.name}</span>
             <span className="block text-[11px] text-[var(--color-slate-400)]">{consult.petLabel}</span>
@@ -2010,7 +2066,7 @@ function CallConfirmScreen({
       {/* Booking summary */}
       <div className="rounded-3xl p-5 mb-4 border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
         <div className="flex items-center gap-3 mb-4 pb-4 border-b" style={{ borderColor: 'var(--color-slate-800)' }}>
-          <img src={consult.expert.image} alt={consult.expert.name} className="w-12 h-12 rounded-xl object-cover flex-shrink-0"/>
+          <ExpertPhoto expert={consult.expert} className="w-12 h-12 rounded-xl object-cover flex-shrink-0"/>
           <div className="min-w-0">
             <p className="text-[14px] font-semibold text-[var(--color-slate-100)] truncate">{consult.expert.name}</p>
             <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{consult.expert.title}</p>
@@ -2132,7 +2188,7 @@ function CallUpcomingScreen({
       <div className="rounded-3xl p-5 mb-4 border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
         <div className="flex items-center gap-4 mb-5">
           <div className="relative flex-shrink-0">
-            <img src={expert.image} alt={expert.name} className="w-16 h-16 rounded-2xl object-cover"/>
+            <ExpertPhoto expert={expert} className="w-16 h-16 rounded-2xl object-cover"/>
           </div>
           <div className="min-w-0">
             <h2 className="text-[17px] font-semibold truncate text-[var(--color-slate-100)]">{expert.name}</h2>
@@ -2233,7 +2289,7 @@ function CallActiveScreen({
       {/* Expert info */}
       <div className="flex flex-col items-center pt-10 pb-6 px-6">
         <div className="relative mb-4">
-          <img src={expert.image} alt={expert.name} className="w-24 h-24 rounded-3xl object-cover"/>
+          <ExpertPhoto expert={expert} className="w-24 h-24 rounded-3xl object-cover"/>
           <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-[var(--color-ground-deep)] bg-[var(--color-accent)]"/>
         </div>
         <h2 className="text-[19px] font-semibold text-[var(--color-slate-100)] mb-1">{expert.name}</h2>
