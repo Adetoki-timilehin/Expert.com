@@ -239,6 +239,18 @@ export type PetContext = {
   nextSteps: string[]
 }
 
+// How each topic reads as a sentence when the first message is written for the owner
+const topicSentences: Record<TopicId, string> = {
+  health: "I'm worried about an illness or injury.",
+  'vet-advice': "I'd like help understanding my vet's advice.",
+  'older-pet': "They're getting older and I'd like advice on looking after them.",
+  behaviour: "I'm having some trouble with their behaviour.",
+  feeding: 'I have questions about their food and weight.',
+  training: "I'd like some help training them.",
+  'new-pet': "They're new to our home.",
+  other: "I have a question and I'm not sure where it fits.",
+}
+
 function joinWords(words: string[]): string {
   if (words.length <= 1) return words[0] ?? ''
   return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
@@ -272,7 +284,11 @@ export function buildPetContext(input: {
 
   const clientMessage = input.text.trim()
     ? input.text.trim()
-    : `Hi ${expert.firstName} — I'd like help with my ${species.noun}. It's about ${topicPhrase}. ${detailBits.join(' ')}`.trim()
+    : [
+        `Hi ${expert.firstName}, I'd like some help with my ${species.noun}.`,
+        ...topicsFor(input.topicIds).map((topic) => topicSentences[topic.id]),
+        ...detailBits,
+      ].join(' ')
 
   const expertMessage =
     `Hello, and thanks for the details. I can't examine your ${species.noun} from here, but I can help you make sense of what you're seeing and what to do next.\n\n` +
