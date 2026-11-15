@@ -22,15 +22,15 @@ const scenarios: Scenario[] = [
     id: 'client',
     title: 'Find expert help',
     duration: '5–7 min',
-    task: 'Your employer has proposed a change to your contract. Find a legal expert, get guidance on your rights and complete the consultation.',
-    observe: ['Role selection', 'Request clarity', '£25 pricing comprehension', 'Trust in the match', 'Usefulness of the outcome'],
+    task: 'Your dog has been limping for a few days. Tell us about them, find an expert, get guidance and complete the consultation.',
+    observe: ['Role selection', 'Request clarity', 'Price comprehension', 'Trust in the match', 'Usefulness of the outcome'],
     path: '/client',
   },
   {
     id: 'expert',
     title: 'Join as an expert',
     duration: '6–8 min',
-    task: 'You are an experienced plumber with public liability insurance. Apply, then preview how an approved Expert handles a request.',
+    task: 'You are a registered vet with professional indemnity insurance. Apply, then preview how an approved Expert handles a request.',
     observe: ['Verification burden', 'Profile setup', 'Scope confidence', 'Payout clarity', 'Request acceptance'],
     path: '/expert',
   },
@@ -38,7 +38,7 @@ const scenarios: Scenario[] = [
     id: 'academy',
     title: 'Build expertise',
     duration: '5–6 min',
-    task: 'You want to provide career-application support but lack formal credentials. Explore the pathway and complete the sample assessment.',
+    task: 'You love animals and want to help owners with everyday pet care but lack formal credentials. Explore the pathway and complete the sample assessment.',
     observe: ['Academy Expert credibility', 'Scope boundaries', 'Assessment quality', 'Candidate status', 'Interest in continuing'],
     path: '/academy',
   },
@@ -51,9 +51,6 @@ export default function TestingHub() {
   function startScenario(scenario: Scenario) {
     resetJourneyState()
     localStorage.setItem('specialist.role', scenario.id === 'client' ? 'client' : 'expert')
-    if (scenario.id === 'client' || scenario.id === 'expert') {
-      localStorage.setItem('specialist.client.category', 'legal')
-    }
     navigate(scenario.path)
   }
 

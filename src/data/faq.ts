@@ -19,7 +19,7 @@ export const faqItems: FaqItem[] = [
   {
     category: 'General',
     question: 'What is Peasy?',
-    answer: 'Peasy is a marketplace for focused consultations with category-appropriate Experts. Clients describe what they need, review the price and information being shared, then connect through a secure consultation workspace.',
+    answer: 'Peasy is an app for getting help with your pet from vets and other pet experts. You tell us about your pet, review the price and the information being shared, then connect through a secure consultation workspace.',
   },
   {
     category: 'General',
@@ -59,12 +59,12 @@ export const faqItems: FaqItem[] = [
   {
     category: 'Clients',
     question: 'Is Peasy an emergency service?',
-    answer: 'No. Peasy can help clarify next steps, but it does not replace emergency services. Immediate danger, electrical risk, gas leaks, safeguarding concerns or medical emergencies must be escalated to the appropriate emergency or regulated service.',
+    answer: 'No. Peasy can help clarify next steps, but it does not replace a vet who can see your pet. In an emergency, such as poisoning, collapse, trouble breathing, a seizure or heavy bleeding, call your own vet or your nearest emergency vet straight away. Do not wait for an online reply.',
   },
   {
     category: 'Experts',
     question: 'How does Expert approval work?',
-    answer: 'Applicants select a category, provide category-specific evidence and create a public profile. Submission is not approval. Evidence is reviewed, missing information can be requested and approval only applies to the categories and scopes that were verified.',
+    answer: 'Applicants choose a role, provide evidence for that role and create a public profile. Submission is not approval. Evidence is reviewed, missing information can be requested and approval only applies to the roles and scopes that were verified.',
   },
   {
     category: 'Experts',
@@ -74,7 +74,7 @@ export const faqItems: FaqItem[] = [
   {
     category: 'Experts',
     question: 'How are Expert payouts calculated?',
-    answer: 'Payouts vary by tier. For a £25 Verified Professional consultation the prototype shows a £17.50 Expert payout and £7.50 covering platform costs and VAT. Before a real pilot, the legal, tax and marketplace model will be reviewed and the exact breakdown shown to Experts before they accept.',
+    answer: 'Payouts vary by tier. For a £25 Verified Professional consultation the prototype shows a £17 Expert payout and £8 covering platform costs and VAT. Before a real pilot, the legal, tax and marketplace model will be reviewed and the exact breakdown shown to Experts before they accept.',
   },
   {
     category: 'Experts',
@@ -109,7 +109,7 @@ export const faqItems: FaqItem[] = [
   {
     category: 'Academy',
     question: 'Does an Academy course replace a professional qualification?',
-    answer: 'No. Academy Expert status is an internal training achievement and cannot replace regulated, licensed or external professional qualifications. Academy pathways are restricted to eligible low-risk scopes such as career-application support.',
+    answer: 'No. Academy Expert status is an internal training achievement and cannot replace regulated, licensed or external professional qualifications. Academy pathways are restricted to eligible low-risk scopes such as everyday pet care and training.',
   },
   {
     category: 'Academy',
@@ -128,13 +128,13 @@ export const faqItems: FaqItem[] = [
   },
   {
     category: 'Pricing',
-    question: 'Will every category cost £25?',
+    question: 'Will every consultation cost £25?',
     answer: 'No. Prices vary by the Expert\'s tier and verification level, from £12 for a Supervised Academy Candidate up to £45 for a Senior Verified Professional. Clients always see the full price before authorising and Experts see their payout before accepting.',
   },
   {
     category: 'Pricing',
     question: 'Will Experts bid against one another?',
-    answer: 'Not in the MVP. Competitive bidding can reduce trust and pressure Experts to accept unsuitable work. Peasy should start with transparent fixed pricing and category-specific eligibility.',
+    answer: 'Not in the MVP. Competitive bidding can reduce trust and pressure Experts to accept unsuitable work. Peasy should start with transparent fixed pricing and topic-specific eligibility.',
   },
   {
     category: 'Pricing',
@@ -158,7 +158,7 @@ export const faqItems: FaqItem[] = [
   },
   {
     category: 'Trust & safety',
-    question: 'How are higher-risk categories handled?',
-    answer: 'Categories are risk-tiered. Safety-critical, safeguarding-sensitive and regulated work requires stronger external evidence, tighter scope controls and human operations. Academy Expert status alone cannot unlock these categories.',
+    question: 'How are health questions handled?',
+    answer: 'Questions about illness or injury only go to Verified Professionals and Senior Verified Professionals with external credentials, such as RCVS-registered vets and vet nurses. Academy Experts and Candidates handle everyday care, feeding and training only. Academy status alone cannot unlock health questions.',
   },
 ]

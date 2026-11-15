@@ -2,10 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
 import FeedbackPrompt from '../../components/feedback/FeedbackPrompt'
-import { categories } from '../../data/categories'
 
-type ApplicationStep = 'category' | 'evidence' | 'profile' | 'review' | 'submitted'
-type ExpertApplicationCategory = 'plumber'
+type ApplicationStep = 'role' | 'evidence' | 'profile' | 'review' | 'submitted'
+type ExpertRole = 'vet' | 'vet-nurse' | 'behaviourist' | 'trainer'
 
 type Requirement = {
   title: string
@@ -13,29 +12,80 @@ type Requirement = {
   optional?: boolean
 }
 
-const requirements: Record<ExpertApplicationCategory, Requirement[]> = {
-  plumber: [
-    { title: 'Identity and business check', detail: 'Photo identification and trading details' },
-    { title: 'Public liability insurance', detail: 'Current policy evidence' },
-    { title: 'Trade qualifications', detail: 'City & Guilds, NVQ or equivalent evidence' },
-    { title: 'Professional references', detail: 'Two recent customer or trade references' },
-    { title: 'Gas Safe registration', detail: 'Required only when offering gas-related work', optional: true },
-  ],
+type RoleDefinition = {
+  name: string
+  summary: string
+  title: string
+  bio: string
+  requirements: Requirement[]
 }
 
-const orderedSteps: ApplicationStep[] = ['category', 'evidence', 'profile', 'review', 'submitted']
+const roles: Record<ExpertRole, RoleDefinition> = {
+  vet: {
+    name: 'Veterinary surgeon',
+    summary: 'RCVS-registered vets giving guidance to pet owners',
+    title: 'Veterinary surgeon',
+    bio: 'Registered vet giving clear, practical guidance to pet owners.',
+    requirements: [
+      { title: 'Identity check', detail: 'Photo identification' },
+      { title: 'RCVS registration', detail: 'Current entry on the RCVS register of veterinary surgeons' },
+      { title: 'Professional indemnity insurance', detail: 'Current policy evidence' },
+      { title: 'Professional references', detail: 'Two recent colleague or employer references' },
+    ],
+  },
+  'vet-nurse': {
+    name: 'Veterinary nurse',
+    summary: 'RCVS-registered veterinary nurses',
+    title: 'Registered veterinary nurse',
+    bio: 'Registered veterinary nurse helping owners with everyday care and when to see a vet.',
+    requirements: [
+      { title: 'Identity check', detail: 'Photo identification' },
+      { title: 'RCVS registration', detail: 'Current entry on the RCVS register of veterinary nurses' },
+      { title: 'Professional indemnity insurance', detail: 'Current policy evidence' },
+      { title: 'Professional references', detail: 'Two recent colleague or employer references' },
+    ],
+  },
+  behaviourist: {
+    name: 'Animal behaviourist',
+    summary: 'Behaviour practitioners for dogs, cats and other pets',
+    title: 'Animal behaviourist',
+    bio: 'Behaviour practitioner helping owners understand and change problem behaviour.',
+    requirements: [
+      { title: 'Identity check', detail: 'Photo identification' },
+      { title: 'Behaviour qualification', detail: 'Degree or accredited behaviour practitioner qualification' },
+      { title: 'Professional indemnity insurance', detail: 'Current policy evidence' },
+      { title: 'Professional references', detail: 'Two recent client or colleague references' },
+      { title: 'Professional body membership', detail: 'Membership of a recognised behaviour body', optional: true },
+    ],
+  },
+  trainer: {
+    name: 'Pet trainer',
+    summary: 'Dog, puppy and cat trainers',
+    title: 'Pet trainer',
+    bio: 'Experienced trainer helping owners build good habits with their pet.',
+    requirements: [
+      { title: 'Identity check', detail: 'Photo identification' },
+      { title: 'Training qualification or experience', detail: 'Recognised qualification or documented experience' },
+      { title: 'Public liability insurance', detail: 'Current policy evidence' },
+      { title: 'Professional references', detail: 'Two recent client references' },
+    ],
+  },
+}
+
+const orderedSteps: ApplicationStep[] = ['role', 'evidence', 'profile', 'review', 'submitted']
 
 function getInitialStep(): ApplicationStep {
   const saved = localStorage.getItem('specialist.expert.applicationStep') as ApplicationStep | null
-  return saved && orderedSteps.includes(saved) ? saved : 'category'
+  return saved && orderedSteps.includes(saved) ? saved : 'role'
 }
 
 export default function ExpertApplication() {
   const navigate = useNavigate()
   const [step, setStep] = useState<ApplicationStep>(getInitialStep)
-  const [categoryId, setCategoryId] = useState<ExpertApplicationCategory>(() =>
-    'plumber'
-  )
+  const [roleId, setRoleId] = useState<ExpertRole>(() => {
+    const saved = localStorage.getItem('specialist.expert.role') as ExpertRole | null
+    return saved && saved in roles ? saved : 'vet'
+  })
   const [completedEvidence, setCompletedEvidence] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('specialist.expert.evidence') || '[]')
@@ -48,19 +98,19 @@ export default function ExpertApplication() {
   const [bio, setBio] = useState(() => localStorage.getItem('specialist.expert.bio') || '')
   const [experience, setExperience] = useState(() => localStorage.getItem('specialist.expert.experience') || '5')
 
-  const category = categories[categoryId]
-  const categoryRequirements = requirements[categoryId]
-  const allEvidenceReady = categoryRequirements.every((item) => item.optional || completedEvidence.includes(item.title))
+  const role = roles[roleId]
+  const roleRequirements = role.requirements
+  const allEvidenceReady = roleRequirements.every((item) => item.optional || completedEvidence.includes(item.title))
 
   useEffect(() => {
     localStorage.setItem('specialist.expert.applicationStep', step)
-    localStorage.setItem('specialist.expert.category', categoryId)
+    localStorage.setItem('specialist.expert.role', roleId)
     localStorage.setItem('specialist.expert.evidence', JSON.stringify(completedEvidence))
     localStorage.setItem('specialist.expert.name', name)
     localStorage.setItem('specialist.expert.title', title)
     localStorage.setItem('specialist.expert.bio', bio)
     localStorage.setItem('specialist.expert.experience', experience)
-  }, [step, categoryId, completedEvidence, name, title, bio, experience])
+  }, [step, roleId, completedEvidence, name, title, bio, experience])
 
   function goBack() {
     const currentIndex = orderedSteps.indexOf(step)
@@ -71,11 +121,11 @@ export default function ExpertApplication() {
     setStep(orderedSteps[currentIndex - 1])
   }
 
-  function selectCategory(nextCategory: ExpertApplicationCategory) {
-    setCategoryId(nextCategory)
+  function selectRole(nextRole: ExpertRole) {
+    setRoleId(nextRole)
     setCompletedEvidence([])
-    setTitle('Emergency Plumbing Specialist')
-    setBio('Experienced plumbing professional providing clear guidance for urgent household issues.')
+    setTitle(roles[nextRole].title)
+    setBio(roles[nextRole].bio)
   }
 
   function toggleEvidence(title: string) {
@@ -105,18 +155,17 @@ export default function ExpertApplication() {
           </div>
         )}
 
-        {step === 'category' && (
-          <CategoryStep
-            selected={categoryId}
-            onSelect={selectCategory}
+        {step === 'role' && (
+          <RoleStep
+            selected={roleId}
+            onSelect={selectRole}
             onNext={() => setStep('evidence')}
           />
         )}
 
         {step === 'evidence' && (
           <EvidenceStep
-            categoryId={categoryId}
-            items={categoryRequirements}
+            items={roleRequirements}
             completed={completedEvidence}
             onToggle={toggleEvidence}
             onNext={() => setStep('profile')}
@@ -126,7 +175,7 @@ export default function ExpertApplication() {
 
         {step === 'profile' && (
           <ProfileStep
-            categoryName={category.name}
+            roleName={role.name}
             name={name}
             title={title}
             bio={bio}
@@ -141,7 +190,7 @@ export default function ExpertApplication() {
 
         {step === 'review' && (
           <ReviewStep
-            categoryName={category.name}
+            roleName={role.name}
             name={name}
             title={title}
             bio={bio}
@@ -154,7 +203,7 @@ export default function ExpertApplication() {
 
         {step === 'submitted' && (
           <SubmittedStep
-            categoryName={category.name}
+            roleName={role.name}
             onExpertHome={() => navigate('/expert')}
             onApprovedPreview={() => navigate('/expert/dashboard')}
             onRoleHome={() => navigate('/expert')}
@@ -188,25 +237,25 @@ function PrimaryAction({ children, onClick, disabled = false }: { children: Reac
   )
 }
 
-function CategoryStep({
+function RoleStep({
   selected,
   onSelect,
   onNext,
 }: {
-  selected: ExpertApplicationCategory
-  onSelect: (category: ExpertApplicationCategory) => void
+  selected: ExpertRole
+  onSelect: (role: ExpertRole) => void
   onNext: () => void
 }) {
   return (
     <div className="min-h-full flex flex-col animate-fade-in">
       <StepHeading
         eyebrow="Step 1 of 4"
-        title="Choose your professional category"
-        body="Your category determines the evidence we review and the requests you can receive."
+        title="Choose your role"
+        body="Your role determines the evidence we review and the pet requests you can receive."
       />
       <div className="space-y-3 mb-7">
-        {(['plumber'] as ExpertApplicationCategory[]).map((id) => {
-          const item = categories[id]
+        {(Object.keys(roles) as ExpertRole[]).map((id) => {
+          const item = roles[id]
           const active = selected === id
           return (
             <button
@@ -221,7 +270,7 @@ function CategoryStep({
               }}
             >
               <span className="block text-[15px] font-semibold mb-1 text-[var(--color-slate-100)]">{item.name}</span>
-              <span className="block text-[11px] leading-relaxed text-[var(--color-slate-400)]">{item.intakeLabel}</span>
+              <span className="block text-[11px] leading-relaxed text-[var(--color-slate-400)]">{item.summary}</span>
             </button>
           )
         })}
@@ -232,14 +281,12 @@ function CategoryStep({
 }
 
 function EvidenceStep({
-  categoryId,
   items,
   completed,
   onToggle,
   onNext,
   ready,
 }: {
-  categoryId: ExpertApplicationCategory
   items: Requirement[]
   completed: string[]
   onToggle: (title: string) => void
@@ -294,18 +341,13 @@ function EvidenceStep({
           )
         })}
       </div>
-      {categoryId === 'plumber' && (
-        <p className="text-[10px] leading-relaxed mb-5 text-[var(--color-slate-600)]">
-          Gas Safe registration is only required for experts who choose to handle gas-related requests.
-        </p>
-      )}
       <PrimaryAction onClick={onNext} disabled={!ready}>Continue to profile</PrimaryAction>
     </div>
   )
 }
 
 function ProfileStep({
-  categoryName,
+  roleName,
   name,
   title,
   bio,
@@ -316,7 +358,7 @@ function ProfileStep({
   onExperienceChange,
   onNext,
 }: {
-  categoryName: string
+  roleName: string
   name: string
   title: string
   bio: string
@@ -334,7 +376,7 @@ function ProfileStep({
       <StepHeading
         eyebrow="Step 3 of 4"
         title="Create your expert profile"
-        body={`Clients searching ${categoryName.toLowerCase()} will see this information before starting a consultation.`}
+        body={`Clients searching ${roleName.toLowerCase()} will see this information before starting a consultation.`}
       />
       <div className="space-y-4 mb-6">
         <Field label="Display name" value={name} onChange={onNameChange}/>
@@ -381,7 +423,7 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
 }
 
 function ReviewStep({
-  categoryName,
+  roleName,
   name,
   title,
   bio,
@@ -390,7 +432,7 @@ function ReviewStep({
   onEditProfile,
   onSubmit,
 }: {
-  categoryName: string
+  roleName: string
   name: string
   title: string
   bio: string
@@ -415,13 +457,13 @@ function ReviewStep({
         <p className="text-[12px] leading-relaxed text-[var(--color-slate-400)]">{bio}</p>
       </div>
       <div className="rounded-2xl p-4 mb-5 space-y-3 bg-[var(--color-slate-800)]">
-        <SummaryRow label="Category" value={categoryName}/>
+        <SummaryRow label="Role" value={roleName}/>
         <SummaryRow label="Experience" value={`${experience} years`}/>
         <SummaryRow label="Evidence attached" value={`${evidenceCount} items`}/>
         <SummaryRow label="Application fee" value="No fee"/>
       </div>
       <p className="text-[10px] leading-relaxed mb-5 text-[var(--color-slate-600)]">
-        Submission does not guarantee approval. Evidence is reviewed against category-specific requirements before an expert profile can go live.
+        Submission does not guarantee approval. Evidence is reviewed against the requirements for your role before an expert profile can go live.
       </p>
       <button
         type="button"
@@ -445,12 +487,12 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 }
 
 function SubmittedStep({
-  categoryName,
+  roleName,
   onExpertHome,
   onApprovedPreview,
   onRoleHome,
 }: {
-  categoryName: string
+  roleName: string
   onExpertHome: () => void
   onApprovedPreview: () => void
   onRoleHome: () => void
@@ -465,7 +507,7 @@ function SubmittedStep({
       <p className="text-[11px] uppercase tracking-wide font-semibold mb-2 text-[var(--color-accent-text)]">Application submitted</p>
       <h1 className="font-display text-[32px] leading-tight mb-3 text-[var(--color-slate-100)]">Your evidence is under review</h1>
       <p className="text-[13px] leading-relaxed mb-7 text-[var(--color-slate-400)]">
-        We’ll review your {categoryName.toLowerCase()} application and request more information if anything is unclear.
+        We’ll review your {roleName.toLowerCase()} application and request more information if anything is unclear.
       </p>
       <div className="w-full rounded-3xl p-5 text-left mb-6 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
         <SummaryRow label="Status" value="Under review"/>

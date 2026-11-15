@@ -27,7 +27,7 @@ export default function ExpertHome() {
             Build your expert profile
           </h1>
           <p className="text-[13px] leading-relaxed mb-8 text-[var(--color-slate-400)]">
-            This is the starting point for qualified professionals and people exploring a structured expertise pathway.
+            This is the starting point for vets, vet nurses and other pet professionals, and for people building pet care experience.
           </p>
 
           <button
@@ -44,7 +44,7 @@ export default function ExpertHome() {
               Already have professional expertise?
             </h2>
             <p className="text-[12px] leading-relaxed text-[var(--color-slate-400)]">
-              Select your category, provide evidence and create your client-facing profile.
+              Choose your role, provide evidence and create your client-facing profile.
             </p>
             <span className="flex items-center gap-1 mt-4 text-[11px] font-semibold text-[var(--color-accent-text)]">
               Start application
@@ -68,7 +68,7 @@ export default function ExpertHome() {
               Want to build your expertise?
             </h2>
             <p className="text-[12px] leading-relaxed text-[var(--color-slate-400)]">
-              Eligible low-risk specialties will offer assessed learning and supervised experience through Peasy Academy.
+              Everyday pet care pathways offer assessed learning and supervised experience through Peasy Academy.
             </p>
             <span className="inline-flex items-center gap-1 mt-4 text-[11px] font-semibold text-[var(--color-accent-text)]">
               Explore Academy

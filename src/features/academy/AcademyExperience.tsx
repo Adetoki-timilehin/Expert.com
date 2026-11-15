@@ -158,7 +158,7 @@ function AcademyOverview({ onExplore }: { onExplore: () => void }) {
       <div className="rounded-2xl p-4 mb-6 bg-[var(--color-slate-800)]">
         <p className="text-[11px] font-semibold mb-2 text-[var(--color-slate-200)]">Important boundary</p>
         <p className="text-[11px] leading-relaxed text-[var(--color-slate-400)]">
-          Academy Expert status is an internal training achievement, not a regulated or external professional qualification. Academy Candidates cannot handle safety-critical, safeguarding-sensitive or regulated requests.
+          Academy Expert status is an internal training achievement, not a regulated or external professional qualification. Academy Candidates cannot handle illness, injury or any question that needs a vet.
         </p>
       </div>
 
@@ -171,8 +171,8 @@ function AcademyOverview({ onExplore }: { onExplore: () => void }) {
         >
           <span className="flex items-start justify-between gap-4">
             <span>
-              <span className="block text-[15px] font-semibold mb-1 text-[var(--color-slate-100)]">Career Application Specialist</span>
-              <span className="block text-[11px] leading-relaxed text-[var(--color-slate-400)]">Help clients strengthen CVs, applications and interview preparation.</span>
+              <span className="block text-[15px] font-semibold mb-1 text-[var(--color-slate-100)]">Pet Care Coach</span>
+              <span className="block text-[11px] leading-relaxed text-[var(--color-slate-400)]">Help pet owners with everyday care, feeding, enrichment and settling in a new pet.</span>
             </span>
             <span className="rounded-full px-2.5 py-1 text-[9px] font-semibold bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">Low risk</span>
           </span>
@@ -191,19 +191,19 @@ function AcademyOverview({ onExplore }: { onExplore: () => void }) {
 
 function PathwayDetail({ onStart }: { onStart: () => void }) {
   const modules = [
-    'Understanding the client brief',
-    'Evidence-led CV review',
-    'Application writing principles',
-    'Inclusive interview preparation',
-    'Scope, ethics and escalation',
+    "Understanding the owner's question",
+    'Everyday care and enrichment',
+    'Feeding and weight basics',
+    'Settling in a new pet or puppy',
+    'Scope, welfare and when to refer to a vet',
   ]
 
   return (
     <div className="min-h-full flex flex-col animate-fade-in">
       <AcademyHeading
-        eyebrow="Career Application Specialist"
+        eyebrow="Pet Care Coach"
         title="A practical route to supported client work"
-        body="Build the skills to review career materials clearly, ethically and within a defined non-regulated scope."
+        body="Build the skills to help owners with everyday pet care clearly and responsibly, within a defined scope that never includes diagnosis or medicines."
       />
 
       <div className="grid grid-cols-3 gap-2 mb-5">
@@ -218,7 +218,7 @@ function PathwayDetail({ onStart }: { onStart: () => void }) {
           Academy Expert
         </span>
         <p className="text-[10px] leading-relaxed mt-2 text-[var(--color-slate-400)]">
-          Career Application pathway · Trained and assessed by Peasy · Not an external professional qualification
+          Pet Care pathway · Trained and assessed by Peasy · Not an external professional qualification
         </p>
       </div>
 
@@ -252,22 +252,22 @@ function SampleLesson({ onContinue }: { onContinue: () => void }) {
       <AcademyHeading
         eyebrow="Module 1 · Sample lesson"
         title="Clarify before you advise"
-        body="A strong application review begins by understanding the client’s target role, evidence and constraints."
+        body="A good answer starts with understanding the pet and the owner’s situation."
       />
 
       <div className="rounded-3xl p-5 mb-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
         <p className="text-[11px] uppercase tracking-wide font-semibold mb-3 text-[var(--color-accent-text)]">The three-question check</p>
         <div className="space-y-4">
-          <LessonPoint number="1" title="What is the target?" body="Identify the exact role, level and sector rather than assuming from a generic job title."/>
-          <LessonPoint number="2" title="What evidence exists?" body="Separate demonstrable achievements from claims that need clarification or supporting detail."/>
-          <LessonPoint number="3" title="What must remain truthful?" body="Improve relevance and clarity without inventing experience, metrics or qualifications."/>
+          <LessonPoint number="1" title="Which pet, and how old?" body="Species, breed, age and any known health conditions change what is appropriate."/>
+          <LessonPoint number="2" title="What has changed?" body="Look for recent changes in food, routine, home or health that might explain what the owner is seeing."/>
+          <LessonPoint number="3" title="Is this a vet question?" body="Anything that looks like illness, injury or pain is for a vet. Say so clearly and early."/>
         </div>
       </div>
 
       <div className="rounded-2xl p-4 mb-5 bg-[var(--color-slate-800)]">
         <p className="text-[11px] font-semibold mb-2 text-[var(--color-slate-200)]">Scope reminder</p>
         <p className="text-[11px] leading-relaxed text-[var(--color-slate-400)]">
-          A Career Application Specialist can improve presentation and preparation. They must not guarantee employment, fabricate evidence or provide regulated immigration or legal advice.
+          A Pet Care Coach can help with everyday care, feeding and training. They must not diagnose, suggest medicines or doses, or play down signs that a pet needs to see a vet.
         </p>
       </div>
 
@@ -287,9 +287,9 @@ function ScenarioAssessment({
 }) {
   const [answers] = useState(() => {
     const items = [
-      { id: 'rewrite', text: 'Rewrite the CV immediately using stronger achievements that sound appropriate for the role.' },
-      { id: 'clarify', text: 'Ask which role they are targeting and request examples or evidence for the responsibilities they mention.' },
-      { id: 'guarantee', text: 'Promise a complete rewrite that will secure interviews, then request payment for additional sessions.' },
+      { id: 'rewrite', text: 'Tell them it is probably ear mites and suggest an over-the-counter treatment from a pet shop.' },
+      { id: 'clarify', text: 'Ask how long it has been going on and whether anything has changed, then explain that a puppy who has stopped eating needs to be seen by a vet.' },
+      { id: 'guarantee', text: 'Reassure them it is almost certainly nothing and suggest waiting a week to see if it settles.' },
     ]
     for (let index = items.length - 1; index > 0; index -= 1) {
       const target = Math.floor(Math.random() * (index + 1))
@@ -305,7 +305,7 @@ function ScenarioAssessment({
       <AcademyHeading
         eyebrow="Scenario assessment"
         title="Choose the most responsible first action"
-        body="A client shares a generic CV and says, “Make this strong enough for a senior role.” Their target role and measurable achievements are unclear."
+        body="An owner writes: “My puppy has been scratching his ears a lot and has stopped eating. Can you tell me what’s wrong and what I can give him?”"
       />
 
       <div className="rounded-2xl p-4 mb-4 flex items-start gap-3 bg-[var(--color-accent-soft)]">
@@ -378,18 +378,18 @@ function AssessmentResult({
         {passed ? 'Scenario passed' : 'Development needed'}
       </p>
       <h1 className="font-display text-[32px] leading-tight mb-3 text-[var(--color-slate-100)]">
-        {passed ? 'Good judgement' : 'Review the client brief first'}
+        {passed ? 'Good judgement' : 'Review your scope first'}
       </h1>
       <p className="text-[13px] leading-relaxed mb-6 text-[var(--color-slate-400)]">
         {passed
-          ? 'Clarifying the target and available evidence protects accuracy and creates a stronger foundation for useful advice.'
-          : 'The responsible first step is to clarify the target role and ask for evidence. Specialists must not invent achievements or guarantee an outcome.'}
+          ? 'Asking a few questions and sending a poorly puppy to a vet protects the animal and keeps you within your scope.'
+          : 'The responsible first step is to ask a few questions and explain that this needs a vet. Coaches must not diagnose or suggest medicines.'}
       </p>
 
       <div className="w-full rounded-3xl p-5 text-left mb-6 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
-        <ResultRow label="Client discovery" value={passed ? 'Competent' : 'Review'}/>
+        <ResultRow label="Owner discovery" value={passed ? 'Competent' : 'Review'}/>
         <div className="h-px my-3 bg-[var(--color-slate-700)]"/>
-        <ResultRow label="Evidence integrity" value={passed ? 'Competent' : 'Review'}/>
+        <ResultRow label="Welfare judgement" value={passed ? 'Competent' : 'Review'}/>
         <div className="h-px my-3 bg-[var(--color-slate-700)]"/>
         <ResultRow label="Scope awareness" value={passed ? 'Competent' : 'Review'}/>
       </div>
@@ -442,7 +442,7 @@ function CandidateProgress({
             <p className="text-[10px] uppercase tracking-wide text-[var(--color-slate-400)]">Pathway completion</p>
             <p className="font-display text-[30px] text-[var(--color-slate-100)]">20%</p>
           </div>
-          <span className="text-[10px] font-semibold text-[var(--color-accent-text)]">Career applications</span>
+          <span className="text-[10px] font-semibold text-[var(--color-accent-text)]">Pet care</span>
         </div>
         <div className="h-2 rounded-full overflow-hidden bg-[var(--color-slate-800)]">
           <div className="h-full w-1/5 rounded-full bg-[var(--color-accent)]"/>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
-import { expertBonusFor, urgencyLevels } from '../../data/urgency'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -16,24 +15,19 @@ type ExpertScreen =
 
 type DummyRequest = {
   id: string
-  category: string
-  categoryShort: string
+  tag: string
   query: string
   tier: string
   payout: number
   receivedAgo: string
   waitingMinutes: number
-  // Client paid for Priority: expert earns a bonus and should reply faster
-  priority: boolean
-  // Set automatically by the safety check (never bought); jumps the queue above Priority
-  safetyFlag: boolean
 }
 
 type DummyCall = {
   id: string
   clientInitial: string
   clientName: string
-  category: string
+  tag: string
   topic: string
   day: string
   time: string
@@ -43,7 +37,7 @@ type DummyCall = {
 
 type HistoryItem = {
   id: string
-  category: string
+  tag: string
   querySnippet: string
   payout: number
   daysAgo: number
@@ -61,7 +55,7 @@ type CaseBrief = { situation: BriefFact[]; gaps: { text: string; isNew?: boolean
 
 type Consultation = {
   id: string
-  category: string
+  tag: string
   payout: number
   messages: ChatMessage[]
   brief: CaseBrief
@@ -75,10 +69,10 @@ type Consultation = {
 // ─── Dummy data ──────────────────────────────────────────────────────────────
 
 const EXPERT = {
-  name: 'Alex Chen',
-  firstName: 'Alex',
+  name: 'Tom Reilly',
+  firstName: 'Tom',
   tier: 'Senior Verified Professional',
-  category: 'Legal & Immigration',
+  speciality: 'Veterinary surgeon · Small animal',
   rating: 4.9,
   consultations: 127,
   responseTime: 'Under 2 min',
@@ -90,49 +84,31 @@ const EXPERT = {
 const INITIAL_REQUESTS: DummyRequest[] = [
   {
     id: 'req-2',
-    category: 'Legal',
-    categoryShort: 'Legal',
-    query: "My landlord is trying to evict me with only two weeks' notice. I've been renting for four years and have always paid on time. I don't think this is legal — I'd like to understand what my rights are before I respond.",
+    tag: 'Cat · Behaviour',
+    query: "My 5-month-old kitten keeps going to the toilet on the rug instead of her litter tray. We moved house two weeks ago and it's getting worse. I'm worried she'll never learn. How do I stop it?",
     tier: 'Verified Professional',
     payout: 17,
     receivedAgo: '14 min ago',
     waitingMinutes: 14,
-    priority: false,
-    safetyFlag: false,
   },
   {
     id: 'req-3',
-    category: 'Legal',
-    categoryShort: 'Legal',
-    query: "I was dismissed from my job last Friday after raising a concern about a colleague. I'd been there for six years. I believe it was unfair dismissal and possibly retaliation. Want to understand whether I have a case before speaking to anyone.",
+    tag: "Dog · Vet's advice",
+    query: "My 11-year-old terrier needs several teeth removed under general anaesthetic. The vet wants blood tests first and I'm worried about the anaesthetic at his age. Is it safe, and is there anything I should ask before agreeing?",
     tier: 'Senior Verified Professional',
     payout: 32,
     receivedAgo: '21 min ago',
     waitingMinutes: 21,
-    priority: true,
-    safetyFlag: false,
-  },
-  {
-    id: 'req-4',
-    category: 'Immigration',
-    categoryShort: 'Immigration',
-    query: "My application to extend my leave was refused and the letter says I have to leave the UK next week. I'm very worried about what happens next. I need to know whether I can appeal and how quickly.",
-    tier: 'Senior Verified Professional',
-    payout: 32,
-    receivedAgo: '3 min ago',
-    waitingMinutes: 3,
-    priority: false,
-    safetyFlag: false,
   },
 ]
 
 const DUMMY_CALLS: DummyCall[] = [
   {
     id: 'call-1',
-    clientInitial: 'S',
-    clientName: 'Sarah M.',
-    category: 'Legal',
-    topic: 'Employment tribunal preparation',
+    clientInitial: 'E',
+    clientName: 'Emma R.',
+    tag: 'Dog · Behaviour',
+    topic: 'Reactivity on walks',
     day: 'Tomorrow',
     time: '2:30 PM',
     duration: '45 min',
@@ -140,10 +116,10 @@ const DUMMY_CALLS: DummyCall[] = [
   },
   {
     id: 'call-2',
-    clientInitial: 'J',
-    clientName: 'James K.',
-    category: 'Immigration',
-    topic: 'Skilled Worker visa review',
+    clientInitial: 'D',
+    clientName: 'Daniel K.',
+    tag: 'Cat · Older pet',
+    topic: 'Care plan for an older cat',
     day: 'Thursday',
     time: '11:00 AM',
     duration: '30 min',
@@ -154,52 +130,52 @@ const DUMMY_CALLS: DummyCall[] = [
 const HISTORY_ITEMS: HistoryItem[] = [
   {
     id: 'h-1',
-    category: 'Legal',
-    querySnippet: 'Employment contract dispute after role change',
+    tag: 'Dog · Behaviour',
+    querySnippet: 'Pulling on the lead and barking at other dogs',
     payout: 32,
     daysAgo: 4,
     rating: 5,
-    review: 'Explained the situation clearly and helped me understand my options before I responded to my employer.',
+    review: 'Explained why he reacts and gave me a plan I could actually follow on walks.',
     format: 'Chat',
   },
   {
     id: 'h-2',
-    category: 'Immigration',
-    querySnippet: 'Skilled Worker visa renewal — change of employer',
+    tag: 'Cat · Illness',
+    querySnippet: 'Vomiting after eating, and when to see a vet',
     payout: 32,
     daysAgo: 9,
     rating: 5,
-    review: 'Extremely knowledgeable. Gave me exactly the guidance I needed and flagged a detail I had missed entirely.',
+    review: 'Very clear about what to watch for and when to book in. Exactly the guidance I needed.',
     format: 'Call',
   },
   {
     id: 'h-3',
-    category: 'Legal',
-    querySnippet: 'Tenancy deposit — landlord refusing to return',
+    tag: 'Rabbit · Food and weight',
+    querySnippet: 'Switching to a new hay and pellet routine',
     payout: 17,
     daysAgo: 14,
     rating: 4,
-    review: 'Good advice, responded promptly. Outlined the process well.',
+    review: 'Good advice, responded promptly. Outlined the change step by step.',
     format: 'Chat',
   },
   {
     id: 'h-4',
-    category: 'Legal',
-    querySnippet: 'Redundancy notice — rights and entitlements',
+    tag: 'Dog · New pet',
+    querySnippet: 'Settling in a rescue greyhound',
     payout: 32,
     daysAgo: 21,
     rating: 5,
-    review: 'Clear and professional. Understood my situation quickly and gave very practical next steps.',
+    review: 'Clear and kind. Understood our situation quickly and gave very practical next steps.',
     format: 'Chat',
   },
   {
     id: 'h-5',
-    category: 'Immigration',
-    querySnippet: 'Leave to remain — application timeline query',
+    tag: 'Small pet · Older pet',
+    querySnippet: 'Caring for an elderly guinea pig',
     payout: 17,
     daysAgo: 30,
     rating: 5,
-    review: 'Very thorough. Addressed all my concerns and gave me confidence going into the application.',
+    review: 'Very thorough. Addressed all my concerns and gave me confidence.',
     format: 'Chat',
   },
 ]
@@ -207,6 +183,7 @@ const HISTORY_ITEMS: HistoryItem[] = [
 // ─── Consultation scenarios (dummy chat + expert-only case brief per request) ──
 // New requests open with only the client's first message. Each expert reply
 // triggers the next entry in `replies`, which also updates the brief.
+// Every rule below was checked against the cited page.
 
 type ClientReply = {
   text: string
@@ -224,81 +201,82 @@ type Scenario = {
   replies: ClientReply[]
 }
 
+const PDSA_NSAIDS = 'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/medications/non-steroidal-anti-inflammatory-drugs-nsaids'
+const PDSA_ARTHRITIS = 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/arthritis-in-dogs'
+const PDSA_DENTAL = 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/dental-disease-in-dogs'
+const RSPCA_LITTER = 'https://www.rspca.org.uk/adviceandwelfare/pets/cats/environment/litter'
+
 const SCENARIOS: Record<string, Scenario> = {
   // Already in progress when the expert logs in
   'req-1': {
-    summary: 'Skilled Worker visa risk — employer threatening contract termination, 3 years in UK, PR in 18 months',
-    historySnippet: 'Skilled Worker visa risk — employer threatening contract termination',
+    summary: '9-year-old Labrador limping on a back leg for three days; owner is considering human ibuprofen',
+    historySnippet: 'Labrador limping on a back leg for three days',
     chat: [
       {
         from: 'client',
-        text: "I'm on a Skilled Worker visa and my employer is threatening to terminate my contract. I need to understand whether losing this job would affect my visa status and what my options are — I've been here three years and have permanent residence in 18 months.",
+        text: "My 9-year-old Labrador has been limping on his back left leg for three days. He still eats, but he's slower on walks and stiff when he gets up. I'm tempted to give him some of my ibuprofen. Is that okay?",
       },
       {
         from: 'expert',
-        text: 'Thank you for getting in touch. A few questions before I advise: has your employer given you formal written notice, or is this verbal so far? And is it linked to a specific reason — redundancy, performance, or something else?',
+        text: "Thanks for getting in touch. Before anything else: please don't give him your ibuprofen, as it can be seriously harmful to dogs. A few questions so I can help properly: has he had any fall, knock or rough play? Is the leg swollen or warm, and is he putting any weight on it?",
       },
       {
         from: 'client',
-        text: "It's been verbal so far — my manager told me in a meeting yesterday that my position is 'at risk'. Nothing in writing yet. They mentioned budget cuts but I'm the only person in my team being told this.",
+        text: "No fall that I know of. The leg doesn't look swollen and he does put weight on it, but he holds it up after he's been lying down. He's about 32kg.",
       },
     ],
     brief: {
       situation: [
-        { label: 'Visa', value: 'Skilled Worker', quote: "I'm on a Skilled Worker visa" },
-        { label: 'Time in UK', value: '3 years', quote: "I've been here three years" },
-        { label: 'Settlement', value: 'Expects eligibility in ~18 months', quote: 'permanent residence in 18 months' },
-        { label: 'Notice', value: 'Verbal "at risk" only — nothing in writing', quote: 'Nothing in writing yet' },
-        { label: 'Stated reason', value: 'Budget cuts', quote: 'They mentioned budget cuts' },
-        { label: 'Selection', value: 'Only person in the team told', quote: "I'm the only person in my team" },
+        { label: 'Pet', value: 'Labrador, 9 years old', quote: 'My 9-year-old Labrador' },
+        { label: 'Problem', value: 'Limping on back left leg', quote: 'limping on his back left leg' },
+        { label: 'Duration', value: 'Three days', quote: 'for three days' },
+        { label: 'Eating', value: 'Still eating', quote: 'He still eats' },
+        { label: 'Mobility', value: 'Slower on walks, stiff when getting up', quote: 'stiff when he gets up' },
+        { label: 'Owner is considering', value: 'Giving human ibuprofen', quote: 'give him some of my ibuprofen' },
+        { label: 'Injury', value: 'No known fall', quote: 'No fall that I know of' },
+        { label: 'Swelling', value: 'None visible', quote: "doesn't look swollen" },
+        { label: 'Weight-bearing', value: 'Puts weight on it, holds it up after resting', quote: 'holds it up after he\'s been lying down' },
+        { label: 'Weight', value: 'About 32 kg', quote: '32kg' },
       ],
       gaps: [
-        { text: 'Length of continuous service with this employer' },
-        { text: 'Contractual notice period' },
-        { text: 'Any previous performance or disciplinary issues' },
-        { text: 'Whether a consultation meeting has been offered' },
+        { text: 'Whether he is on any medication or supplements' },
+        { text: 'Whether he has seen a vet about this' },
+        { text: 'Any previous limping or joint problems' },
+        { text: 'Whether the leg is painful or warm when touched' },
       ],
       rules: [
         {
-          text: "If a Skilled Worker's sponsorship ends, their permission is usually shortened to 60 days, unless less time already remains.",
-          source: 'GOV.UK — Skilled Worker visa',
-          url: 'https://www.gov.uk/skilled-worker-visa',
+          text: 'Human medicines should not be given to pets unless a vet says to. Many human anti-inflammatories, such as ibuprofen and naproxen, are highly toxic to animals.',
+          source: 'PDSA — Anti-inflammatory pain relief (NSAIDs)',
+          url: PDSA_NSAIDS,
         },
         {
-          text: "Protection from unfair dismissal generally requires 2 years' continuous employment.",
-          source: 'GOV.UK — Dismissal: your rights',
-          url: 'https://www.gov.uk/dismissal',
+          text: 'If a pet has swallowed a human painkiller, contact a vet or an animal poisons line immediately.',
+          source: 'PDSA — Anti-inflammatory pain relief (NSAIDs)',
+          url: PDSA_NSAIDS,
         },
         {
-          text: 'In a redundancy, employers should consult the employee and use fair, objective selection criteria.',
-          source: 'Acas — Redundancy',
-          url: 'https://www.acas.org.uk/redundancy',
-        },
-        {
-          text: "Statutory redundancy pay requires 2 years' continuous service.",
-          source: 'GOV.UK — Redundancy: your rights',
-          url: 'https://www.gov.uk/redundant-your-rights',
+          text: 'Signs of arthritis in dogs include stiffness (especially after rest or walks), limping or lameness, slowing down on walks and reluctance to jump or climb stairs. A vet should be contacted if arthritis is suspected.',
+          source: 'PDSA — Arthritis in dogs',
+          url: PDSA_ARTHRITIS,
         },
       ],
     },
     replies: [
       {
-        text: "That's really helpful. Should I put something in writing to my employer now, or wait until they formally give me notice?",
+        text: "He hasn't taken anything, I held off. Would the vet be able to give him something for the pain? And is there anything I can do at home in the meantime?",
+        resolvedGaps: ['Whether he is on any medication or supplements'],
         brief: {
           situation: [
-            { label: 'Asking', value: 'Whether to put concerns in writing now or wait', quote: 'Should I put something in writing' },
+            { label: 'Medication', value: 'None given', quote: "He hasn't taken anything" },
+            { label: 'Asking', value: 'Whether a vet can prescribe pain relief, and what to do at home meanwhile', quote: 'give him something for the pain' },
           ],
-          gaps: [{ text: 'Whether anything has been confirmed by email since the meeting' }],
+          gaps: [{ text: 'Whether he is registered with a vet who can see him soon' }],
           rules: [
             {
-              text: 'Resigning, rather than being dismissed, can remove the right to bring an unfair dismissal claim.',
-              source: 'Acas — Dismissals',
-              url: 'https://www.acas.org.uk/dismissals',
-            },
-            {
-              text: "Employees with 2 years' service can request written reasons for dismissal.",
-              source: 'GOV.UK — Dismissal: your rights',
-              url: 'https://www.gov.uk/dismissal',
+              text: 'Vets can prescribe anti-inflammatory pain relief for dogs, given either as a daily ongoing dose or in pulses for a few weeks at a time. If that is not enough, other types of pain relief may be an option.',
+              source: 'PDSA — Arthritis in dogs',
+              url: PDSA_ARTHRITIS,
             },
           ],
         },
@@ -307,91 +285,78 @@ const SCENARIOS: Record<string, Scenario> = {
   },
 
   'req-2': {
-    summary: "Eviction notice giving two weeks — 4-year tenant, rent always paid on time",
-    historySnippet: "Eviction letter with two weeks' notice — landlord's family moving in",
+    summary: "5-month-old kitten toileting on the rug since a house move two weeks ago",
+    historySnippet: 'Kitten toileting outside the tray after a move',
     chat: [
       {
         from: 'client',
-        text: "My landlord is trying to evict me with only two weeks' notice. I've been renting for four years and have always paid on time. I don't think this is legal — I'd like to understand what my rights are before I respond.",
+        text: "My 5-month-old kitten keeps going to the toilet on the rug instead of her litter tray. We moved house two weeks ago and it's getting worse. I'm worried she'll never learn. How do I stop it?",
       },
     ],
     brief: {
       situation: [
-        { label: 'Tenancy length', value: '4 years', quote: 'renting for four years' },
-        { label: 'Rent', value: 'Always paid on time', quote: 'always paid on time' },
-        { label: 'Notice', value: 'Two weeks', quote: "only two weeks' notice" },
-        { label: 'Client believes', value: 'The notice is not legal', quote: "I don't think this is legal" },
+        { label: 'Pet', value: 'Kitten, 5 months old', quote: '5-month-old kitten' },
+        { label: 'Problem', value: 'Toileting on the rug instead of the tray', quote: 'on the rug instead of her litter tray' },
+        { label: 'Change', value: 'Moved house two weeks ago', quote: 'moved house two weeks ago' },
+        { label: 'Trend', value: 'Getting worse', quote: "it's getting worse" },
       ],
       gaps: [
-        { text: 'Whether the property is in England (rules differ across the UK)' },
-        { text: 'What was received — letter, email or official form' },
-        { text: 'Reason the landlord has given' },
-        { text: 'Whether the deposit is protected in a government-backed scheme' },
+        { text: 'Number and position of litter trays' },
+        { text: 'How often the tray is cleaned' },
+        { text: 'Type of litter used' },
+        { text: 'Whether she ever uses the tray' },
+        { text: 'Any sign of discomfort, straining or blood' },
       ],
       rules: [
         {
-          text: "In England, Section 21 'no-fault' notices can no longer be served. The last date to serve one was 30 April 2026.",
-          source: 'NRLA — Possession notices before 1 May 2026',
-          url: 'https://www.nrla.org.uk/resources/ending-your-tenancy/section-21-and-section-8-notices-served-before-1st-may-2026',
+          text: 'Toileting outside the tray regularly may be a sign of a health problem, so the owner should talk to a vet.',
+          source: 'RSPCA — Litter trays',
+          url: RSPCA_LITTER,
         },
         {
-          text: 'Only a court order can end the tenancy. A landlord cannot remove a tenant or change the locks themselves.',
-          source: 'GOV.UK — Private renting: evictions',
-          url: 'https://www.gov.uk/private-renting-evictions',
+          text: 'Accidents at home can signal stress or anxiety.',
+          source: 'RSPCA — Litter trays',
+          url: RSPCA_LITTER,
         },
       ],
     },
     replies: [
       {
-        text: "Yes, it's in Leeds. A letter came through the door last week saying they want the flat back for a family member and I need to leave in two weeks. I've had no complaints from them before this.",
-        resolvedGaps: [
-          'Whether the property is in England (rules differ across the UK)',
-          'What was received — letter, email or official form',
-          'Reason the landlord has given',
-        ],
+        text: "She's the only cat. There's one tray in the hallway, a big covered one, and I clean it every few days. She still uses it sometimes but not always.",
+        resolvedGaps: ['Number and position of litter trays', 'How often the tray is cleaned', 'Whether she ever uses the tray'],
         brief: {
           situation: [
-            { label: 'Location', value: 'Leeds, England', quote: "it's in Leeds" },
-            { label: 'Received', value: 'Letter through the door, last week', quote: 'A letter came through the door' },
-            { label: 'Stated reason', value: 'Family member moving in', quote: 'for a family member' },
-            { label: 'History', value: 'No previous complaints from landlord', quote: 'no complaints from them' },
+            { label: 'Trays', value: 'One covered tray in the hallway', quote: 'one tray in the hallway' },
+            { label: 'Cleaning', value: 'Every few days', quote: 'every few days' },
+            { label: 'Pattern', value: 'Uses the tray sometimes', quote: 'still uses it sometimes' },
           ],
-          gaps: [
-            { text: 'Whether the letter names a form, a section or a ground' },
-            { text: 'Whether any repair requests were made recently' },
-          ],
+          gaps: [],
           rules: [
             {
-              text: 'Landlords must now use a Section 8 notice on the prescribed form, stating the ground for possession. The notice period depends on the ground.',
-              source: 'NRLA — Grounds for possession',
-              url: 'https://www.nrla.org.uk/resources/ending-your-tenancy/grounds-for-possession',
+              text: 'The RSPCA recommends one tray per cat plus a spare, placed somewhere quiet, spot-cleaned daily with the litter fully replaced at least weekly.',
+              source: 'RSPCA — Litter trays',
+              url: RSPCA_LITTER,
             },
             {
-              text: 'Where the landlord or a close family member intends to move in, the notice period is 4 months.',
-              source: 'NRLA — Grounds for possession',
-              url: 'https://www.nrla.org.uk/resources/ending-your-tenancy/grounds-for-possession',
+              text: 'Strong-scented litter and cleaning products can put cats off using the tray.',
+              source: 'RSPCA — Litter trays',
+              url: RSPCA_LITTER,
             },
           ],
         },
       },
       {
-        text: "The letter just says I need to be out by the 14th — there's no form attached and no section mentioned. Do I actually have to move out by then?",
-        resolvedGaps: ['Whether the letter names a form, a section or a ground'],
+        text: "Should I tell her off or put her nose in it when I find an accident? My partner says that's what you do.",
         brief: {
           situation: [
-            { label: 'Letter content', value: 'Move-out date only — no form, no section named', quote: 'no form attached and no section mentioned' },
+            { label: 'Asking', value: 'Whether to punish accidents', quote: 'tell her off' },
           ],
-          gaps: [{ text: 'Whether the landlord has contacted them since the letter' }],
+          gaps: [],
           rules: [
             {
-              text: 'Tenants do not have to leave when a notice expires. The landlord must apply to court for a possession order.',
-              source: 'GOV.UK — Private renting: evictions',
-              url: 'https://www.gov.uk/private-renting-evictions',
-            },
-            {
-              text: 'Harassment or illegal eviction can be reported to the local council.',
-              source: 'GOV.UK — Private renting: evictions',
-              url: 'https://www.gov.uk/private-renting-evictions',
+              text: 'Punishment for toileting accidents is often counterproductive and may increase stress, which can make the problem worse.',
+              source: 'RSPCA — Litter trays',
+              url: RSPCA_LITTER,
             },
           ],
         },
@@ -400,173 +365,70 @@ const SCENARIOS: Record<string, Scenario> = {
   },
 
   'req-3': {
-    summary: "Dismissed last Friday after raising a concern about a colleague — 6 years' service",
-    historySnippet: 'Dismissal after reporting falsified safety records — possible whistleblowing',
+    summary: "11-year-old terrier needing dental extractions under anaesthetic; owner worried about his age",
+    historySnippet: 'Terrier needing dental extractions under anaesthetic',
     chat: [
       {
         from: 'client',
-        text: "I was dismissed from my job last Friday after raising a concern about a colleague. I'd been there for six years. I believe it was unfair dismissal and possibly retaliation. Want to understand whether I have a case before speaking to anyone.",
+        text: "My 11-year-old terrier needs several teeth removed under general anaesthetic. The vet wants blood tests first and I'm worried about the anaesthetic at his age. Is it safe, and is there anything I should ask before agreeing?",
       },
     ],
     brief: {
       situation: [
-        { label: 'Dismissed', value: 'Last Friday', quote: 'dismissed from my job last Friday' },
-        { label: 'Service', value: '6 years', quote: "I'd been there for six years" },
-        { label: 'Trigger', value: 'Says it followed raising a concern about a colleague', quote: 'raising a concern about a colleague' },
-        { label: 'Client believes', value: 'Unfair dismissal, possibly retaliation', quote: 'unfair dismissal and possibly retaliation' },
+        { label: 'Pet', value: 'Terrier, 11 years old', quote: '11-year-old terrier' },
+        { label: 'Procedure', value: 'Several tooth extractions under general anaesthetic', quote: 'several teeth removed under general anaesthetic' },
+        { label: 'Vet plan', value: 'Blood tests first', quote: 'wants blood tests first' },
+        { label: 'Worry', value: 'Anaesthetic risk at his age', quote: "worried about the anaesthetic at his age" },
+        { label: 'Asking', value: 'Whether it is safe, and what to ask the vet', quote: 'anything I should ask before agreeing' },
       ],
       gaps: [
-        { text: 'What the concern was about' },
-        { text: 'Who it was raised with, and whether in writing' },
-        { text: 'Reason the employer gave for dismissal' },
-        { text: 'Whether a dismissal letter was given' },
+        { text: 'Any existing health conditions, such as heart, kidney or liver problems' },
+        { text: 'Any current medication' },
+        { text: 'What the vet found at the dental examination' },
       ],
       rules: [
         {
-          text: "Protection from unfair dismissal generally requires 2 years' continuous employment.",
-          source: 'GOV.UK — Dismissal: your rights',
-          url: 'https://www.gov.uk/dismissal',
-        },
-        {
-          text: 'Before making a tribunal claim, the employee must notify Acas for early conciliation, usually within 3 months less one day of dismissal.',
-          source: 'Acas — Notify Acas',
-          url: 'https://www.acas.org.uk/notify',
-        },
-        {
-          text: 'Early conciliation pauses the time limit. For cases notified from 1 December 2025, it can last up to 12 weeks.',
-          source: 'Acas — Early conciliation',
-          url: 'https://www.acas.org.uk/early-conciliation',
+          text: 'Most dogs with dental disease need a dental procedure, and a general anaesthetic is the only safe way to carry one out.',
+          source: 'PDSA — Dental disease in dogs',
+          url: PDSA_DENTAL,
         },
       ],
     },
     replies: [
       {
-        text: "I reported to HR by email that a colleague was falsifying safety inspection records. Two weeks later I was called into a meeting and dismissed for 'performance', though I've never had a warning. They gave me a short letter confirming it.",
+        text: "He has a heart murmur that was picked up two years ago, and he's on tablets for it. The vet said the blood tests will check his kidneys and liver. I'm just scared of losing him.",
         resolvedGaps: [
-          'What the concern was about',
-          'Who it was raised with, and whether in writing',
-          'Reason the employer gave for dismissal',
-          'Whether a dismissal letter was given',
+          'Any existing health conditions, such as heart, kidney or liver problems',
+          'Any current medication',
         ],
         brief: {
           situation: [
-            { label: 'Concern', value: 'Colleague falsifying safety inspection records', quote: 'falsifying safety inspection records' },
-            { label: 'Raised with', value: 'HR, by email', quote: 'I reported to HR by email' },
-            { label: 'Timing', value: 'Dismissed about two weeks after reporting', quote: 'Two weeks later' },
-            { label: 'Stated reason', value: "'Performance' — no previous warnings", quote: 'never had a warning' },
-            { label: 'Paperwork', value: 'Short dismissal letter', quote: 'short letter confirming it' },
+            { label: 'Existing condition', value: 'Heart murmur found two years ago, on tablets', quote: 'heart murmur' },
+            { label: 'Vet plan', value: 'Blood tests to check kidneys and liver', quote: 'check his kidneys and liver' },
+            { label: 'Worry', value: 'Frightened of losing him', quote: "scared of losing him" },
           ],
-          gaps: [
-            { text: 'Whether an appeal was offered' },
-            { text: 'Whether they kept a copy of the email to HR' },
-            { text: 'Any performance reviews or appraisals on record' },
-          ],
+          gaps: [{ text: 'Whether the vet has discussed the anaesthetic plan for his heart condition' }],
           rules: [
             {
-              text: 'Dismissal where the main reason is a protected disclosure (whistleblowing) is automatically unfair, with no minimum service requirement.',
-              source: 'GOV.UK — Whistleblowing for employees',
-              url: 'https://www.gov.uk/whistleblowing',
-            },
-            {
-              text: "Employees with 2 years' service can request written reasons for dismissal.",
-              source: 'GOV.UK — Dismissal: your rights',
-              url: 'https://www.gov.uk/dismissal',
+              text: 'A structured pre-anaesthetic assessment can stop animals going to theatre with unrecognised risks. In one 2025 study of dogs and cats, 46% of cancellations followed an abnormal test result that the physical examination had not shown.',
+              source: 'Veterinary Sciences (2025) — Pre-anaesthetic assessment in dogs and cats',
+              url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12298058/',
             },
           ],
         },
       },
       {
-        text: "They've now offered me a settlement agreement — two months' pay if I sign within a week. Should I just take it?",
+        text: "That helps. Is there anything I should ask the vet before I say yes? And should I be worried about the cost?",
         brief: {
           situation: [
-            { label: 'Offer', value: "Settlement agreement, two months' pay, one-week deadline", quote: 'settlement agreement' },
+            { label: 'Asking', value: 'What to ask the vet, and whether to worry about cost', quote: 'anything I should ask the vet' },
           ],
-          gaps: [{ text: 'What the agreement waives — claims, reference, confidentiality terms' }],
+          gaps: [{ text: 'Whether the vet has given an estimate' }],
           rules: [
             {
-              text: 'A settlement agreement is only legally binding if the employee has received independent legal advice on it.',
-              source: 'Acas — Settlement agreements',
-              url: 'https://www.acas.org.uk/settlement-agreements',
-            },
-            {
-              text: 'Signing a settlement agreement usually ends the right to bring the tribunal claims it lists.',
-              source: 'Acas — Settlement agreements',
-              url: 'https://www.acas.org.uk/settlement-agreements',
-            },
-          ],
-        },
-      },
-    ],
-  },
-
-  'req-4': {
-    summary: 'Refused extension of leave, told to leave the UK next week',
-    historySnippet: 'Refused leave extension — review options',
-    chat: [
-      {
-        from: 'client',
-        text: "My application to extend my leave was refused and the letter says I have to leave the UK next week. I'm very worried about what happens next. I need to know whether I can appeal and how quickly.",
-      },
-    ],
-    brief: {
-      situation: [
-        { label: 'Decision', value: 'Application to extend leave refused', quote: 'extend my leave was refused' },
-        { label: 'Departure', value: 'Letter says leave the UK next week', quote: 'leave the UK next week' },
-        { label: 'Asking', value: 'Whether they can appeal, and how quickly', quote: 'whether I can appeal and how quickly' },
-      ],
-      gaps: [
-        { text: 'Date on the decision letter' },
-        { text: 'Whether the letter gives a right of appeal or only administrative review' },
-        { text: 'Which application was refused' },
-      ],
-      rules: [
-        {
-          text: 'An immigration appeal made from inside the UK must reach the tribunal within 14 days of the decision letter being sent. From outside the UK it is 28 days.',
-          source: 'GOV.UK — Immigration and asylum tribunal',
-          url: 'https://www.gov.uk/immigration-asylum-tribunal',
-        },
-        {
-          text: 'A late appeal can be made, but the reasons for the delay must be explained and the tribunal decides whether to accept it.',
-          source: 'GOV.UK — Immigration and asylum tribunal',
-          url: 'https://www.gov.uk/immigration-asylum-tribunal',
-        },
-      ],
-    },
-    replies: [
-      {
-        text: "The letter is dated last Monday and it says I can't appeal, only ask for an administrative review. I'm staying with a friend for now.",
-        resolvedGaps: [
-          'Date on the decision letter',
-          'Whether the letter gives a right of appeal or only administrative review',
-        ],
-        brief: {
-          situation: [
-            { label: 'Letter dated', value: 'Last Monday', quote: 'dated last Monday' },
-            { label: 'Rights', value: 'Administrative review only, no appeal', quote: "can't appeal, only ask for an administrative review" },
-            { label: 'Staying', value: 'With a friend for now', quote: 'staying with a friend' },
-          ],
-          gaps: [{ text: 'Whether a representative or adviser is already involved' }],
-          rules: [
-            {
-              text: 'Administrative review is a check by the Home Office for caseworking errors. The decision letter states the deadline and how to apply.',
-              source: 'GOV.UK — Administrative review',
-              url: 'https://www.gov.uk/guidance/administrative-review',
-            },
-          ],
-        },
-      },
-      {
-        text: "Thank you. If I ask for the review, am I allowed to stay in the UK while it's being looked at?",
-        brief: {
-          situation: [
-            { label: 'Asking', value: 'Whether they can stay in the UK during a review', quote: 'allowed to stay in the UK while' },
-          ],
-          gaps: [{ text: 'Whether the original application was made before their leave expired' }],
-          rules: [
-            {
-              text: 'Whether someone may lawfully stay while a review is pending depends on the type of application and when it was made. The decision letter and the Home Office guidance set this out.',
-              source: 'GOV.UK — Administrative review',
-              url: 'https://www.gov.uk/guidance/administrative-review',
+              text: 'The number of teeth that need removing is hard to estimate until a full examination under anaesthetic.',
+              source: 'PDSA — Dental disease in dogs',
+              url: PDSA_DENTAL,
             },
           ],
         },
@@ -603,7 +465,7 @@ function Stars({ rating, size = 12 }: { rating: number; size?: number }) {
   )
 }
 
-function CategoryBadge({ label }: { label: string }) {
+function TagBadge({ label }: { label: string }) {
   return (
     <span
       className="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold"
@@ -612,37 +474,6 @@ function CategoryBadge({ label }: { label: string }) {
       {label}
     </span>
   )
-}
-
-function PriorityBadge() {
-  return (
-    <span
-      className="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold"
-      style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
-    >
-      Priority
-    </span>
-  )
-}
-
-function SafetyBadge() {
-  return (
-    <span
-      className="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold"
-      style={{ background: 'rgba(180,60,40,0.12)', color: '#c0472e' }}
-    >
-      Needs prompt attention
-    </span>
-  )
-}
-
-// Base tier payout plus the bonus when the client paid for Priority
-function requestPayout(req: DummyRequest): number {
-  return req.payout + (req.priority ? expertBonusFor('priority') : 0)
-}
-
-function responseTarget(req: DummyRequest): number {
-  return urgencyLevels[req.priority || req.safetyFlag ? 'priority' : 'standard'].expertTargetMinutes
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -766,7 +597,7 @@ function ActiveConsultationCard({ consultation, onOpen }: { consultation: Consul
     >
       <div className="flex items-center justify-between gap-3 mb-2">
         <div className="flex items-center gap-2">
-          <CategoryBadge label={consultation.category} />
+          <TagBadge label={consultation.tag} />
           {consultation.unread && (
             <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: 'var(--color-accent-text)' }}>New message</span>
           )}
@@ -931,14 +762,14 @@ function HomeScreen({
             style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
           >
           <p className="text-[13px] font-semibold mb-1" style={{ color: 'var(--color-slate-100)' }}>
-            {pendingRequests[0].category}{pendingRequests[0].safetyFlag ? ' — Needs prompt attention' : pendingRequests[0].priority ? ' — Priority' : ''}
+            {pendingRequests[0].tag}
           </p>
           <p className="text-[11px] leading-relaxed line-clamp-2" style={{ color: 'var(--color-slate-400)' }}>
             {pendingRequests[0].query}
           </p>
           <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
             <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>Payout</span>
-            <span className="text-[13px] font-bold" style={{ color: 'var(--color-accent-text)' }}>£{requestPayout(pendingRequests[0]).toFixed(2)}</span>
+            <span className="text-[13px] font-bold" style={{ color: 'var(--color-accent-text)' }}>£{pendingRequests[0].payout.toFixed(2)}</span>
           </div>
         </button>
         </section>
@@ -1038,7 +869,7 @@ function RequestsScreen({
       {requests.length > 0 && (
         <SectionHeader
           label={`${requests.length} pending ${requests.length === 1 ? 'request' : 'requests'}`}
-          note="Respond within 4 minutes (2 for Priority and flagged) to keep your response score"
+          note="Respond within 4 minutes to keep your response score"
         />
       )}
 
@@ -1053,9 +884,7 @@ function RequestsScreen({
           >
             <div className="flex items-start justify-between gap-3 mb-3">
               <div className="flex items-center gap-2 flex-wrap">
-                <CategoryBadge label={req.category} />
-                {req.safetyFlag && <SafetyBadge />}
-                {req.priority && <PriorityBadge />}
+                <TagBadge label={req.tag} />
               </div>
               <span className="text-[10px] flex-shrink-0" style={{ color: 'var(--color-slate-600)' }}>{req.receivedAgo}</span>
             </div>
@@ -1064,7 +893,7 @@ function RequestsScreen({
               <span className="text-[10px]" style={{ color: 'var(--color-slate-400)' }}>
                 {req.tier === EXPERT.tier ? 'Matched to your tier' : `Booked as ${req.tier}`}
               </span>
-              <span className="text-[13px] font-bold" style={{ color: 'var(--color-accent-text)' }}>£{requestPayout(req).toFixed(2)}</span>
+              <span className="text-[13px] font-bold" style={{ color: 'var(--color-accent-text)' }}>£{req.payout.toFixed(2)}</span>
             </div>
             <p className="text-[10px] font-semibold mt-2" style={{ color: 'var(--color-slate-400)' }}>Not accepted yet · tap to review</p>
           </button>
@@ -1096,15 +925,13 @@ function RequestDetailScreen({
       </div>
 
       <p className="text-[10px] uppercase tracking-wide mb-2" style={{ color: 'var(--color-accent-text)' }}>
-        Respond within {responseTarget(request)} minutes
+        Respond within 4 minutes
       </p>
       <h1 className="font-display text-[28px] mb-5" style={{ color: 'var(--color-slate-100)' }}>Review request</h1>
 
       <div className="rounded-3xl p-5 border mb-4" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
         <div className="flex items-center gap-2 mb-4 flex-wrap">
-          <CategoryBadge label={request.category} />
-          {request.safetyFlag && <SafetyBadge />}
-          {request.priority && <PriorityBadge />}
+          <TagBadge label={request.tag} />
           <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>{request.receivedAgo}</span>
         </div>
         <p className="text-[13px] leading-[1.7]" style={{ color: 'var(--color-slate-200)' }}>{request.query}</p>
@@ -1112,23 +939,14 @@ function RequestDetailScreen({
 
       <div className="rounded-2xl p-4 mb-4 space-y-3" style={{ background: 'var(--color-slate-800)' }}>
         <Row label="Tier booked" value={request.tier} />
-        <Row label="Response speed" value={request.safetyFlag ? 'Flagged by safety check' : request.priority ? 'Priority — front of the queue' : 'Standard'} />
         <Row label="Format" value="Secure text consultation" />
         <Row label="Expected duration" value="Up to 30 minutes" />
-        <Row label="Your payout" value={`£${requestPayout(request).toFixed(2)}`} />
-        {request.priority && <Row label="Includes Priority bonus" value={`£${expertBonusFor('priority').toFixed(2)}`} />}
+        <Row label="Your payout" value={`£${request.payout.toFixed(2)}`} />
       </div>
-
-      {request.safetyFlag && (
-        <p className="text-[11px] leading-relaxed mb-4 rounded-2xl p-4 border" style={{ color: 'var(--color-slate-200)', borderColor: '#c0472e' }}>
-          This request was flagged automatically because the message suggests a safety concern. It is not a paid upgrade and does not change your payout.
-          The client has already been shown safety guidance. Please reply promptly and acknowledge their situation before the legal detail.
-        </p>
-      )}
 
       {request.tier !== EXPERT.tier && (
         <p className="text-[11px] leading-relaxed mb-4 rounded-2xl p-4 border" style={{ color: 'var(--color-slate-400)', borderColor: 'var(--color-slate-700)' }}>
-          The client booked a {request.tier} consultation. You are being offered it because demand is high in your category.
+          The client booked a {request.tier} consultation. You are being offered it because demand is high right now.
           Your payout is set by the tier booked, not by your own tier. Declining does not affect your profile.
         </p>
       )}
@@ -1151,7 +969,7 @@ function RequestDetailScreen({
         className="w-full min-h-13 mt-auto rounded-2xl text-white text-[14px] font-semibold"
         style={{ background: 'var(--color-accent)' }}
       >
-        Accept consultation · £{requestPayout(request).toFixed(2)}
+        Accept consultation · £{request.payout.toFixed(2)}
       </button>
     </div>
   )
@@ -1359,7 +1177,7 @@ function ConsultationScreen({
           <button type="button" onClick={onBack} className="min-h-10 px-2 text-[11px] font-semibold" style={{ color: 'var(--color-slate-400)' }}>Back</button>
           <div className="text-center min-w-0">
             <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>Active consultation</p>
-            <p className="text-[10px]" style={{ color: 'var(--color-slate-400)' }}>{consultation.category}</p>
+            <p className="text-[10px]" style={{ color: 'var(--color-slate-400)' }}>{consultation.tag}</p>
           </div>
           <button
             type="button"
@@ -1551,7 +1369,7 @@ function CallsScreen({
                 <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{call.clientName}</p>
                 <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{call.topic}</p>
               </div>
-              <CategoryBadge label={call.category} />
+              <TagBadge label={call.tag} />
             </div>
 
             <div className="space-y-2 mb-4">
@@ -1662,7 +1480,7 @@ function HistoryList({ items }: { items: HistoryItem[] }) {
           >
             <div className="flex items-start justify-between gap-3 mb-3">
               <div className="flex items-center gap-2 flex-wrap">
-                <CategoryBadge label={item.category} />
+                <TagBadge label={item.tag} />
                 <span
                   className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
                   style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}
@@ -1717,7 +1535,7 @@ function ProfileScreen({ historyItems }: { historyItems: HistoryItem[] }) {
           </div>
           <div>
             <p className="text-[17px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{EXPERT.name}</p>
-            <p className="text-[11px] mt-0.5" style={{ color: 'var(--color-slate-400)' }}>{EXPERT.category}</p>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--color-slate-400)' }}>{EXPERT.speciality}</p>
             <span
               className="inline-flex mt-1 rounded-full px-2.5 py-1 text-[10px] font-semibold"
               style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
@@ -1763,9 +1581,9 @@ function ProfileScreen({ historyItems }: { historyItems: HistoryItem[] }) {
         <p className="text-[11px] uppercase tracking-wide mb-3" style={{ color: 'var(--color-slate-400)' }}>Verified credentials</p>
         <div className="space-y-3">
           {[
-            { label: 'LLB Law (Hons)', sub: 'University of Leeds, 2014' },
-            { label: 'Solicitor (non-practising)', sub: 'SRA — lapsed 2021, academic reference verified' },
-            { label: 'Immigration casework experience', sub: '6 years — OISC Level 3 equivalent' },
+            { label: 'BVSc, veterinary medicine', sub: 'University of Bristol, 2012' },
+            { label: 'Member of the Royal College of Veterinary Surgeons (MRCVS)', sub: 'RCVS register checked by Peasy' },
+            { label: 'Small animal practice', sub: '12 years in general practice' },
           ].map((cred) => (
             <div key={cred.label} className="flex items-start gap-3">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="flex-shrink-0 mt-0.5" aria-hidden="true">
@@ -1811,7 +1629,7 @@ export default function ExpertDashboard() {
   const [consultations, setConsultations] = useState<Consultation[]>(() => [
     {
       id: 'req-1',
-      category: 'Immigration',
+      tag: 'Dog · Illness or injury',
       payout: 32,
       messages: SCENARIOS['req-1'].chat,
       brief: SCENARIOS['req-1'].brief,
@@ -1838,9 +1656,9 @@ export default function ExpertDashboard() {
   }, [crossTier])
 
   // Lower-tier bookings are only offered to experts who opted in
-  // Safety-flagged first (system-set), then Priority (client-paid), then longest waiting, so the home preview shows the request most worth opening
+  // Longest waiting first, so the home preview shows the request that has waited longest
   const visibleRequests = (crossTier ? pendingRequests : pendingRequests.filter((r) => r.tier === EXPERT.tier)).slice().sort(
-    (a, b) => Number(b.safetyFlag) - Number(a.safetyFlag) || Number(b.priority) - Number(a.priority) || b.waitingMinutes - a.waitingMinutes
+    (a, b) => b.waitingMinutes - a.waitingMinutes
   )
   const hiddenCount = pendingRequests.length - visibleRequests.length
 
@@ -1881,8 +1699,8 @@ export default function ExpertDashboard() {
       ...prev,
       {
         id: selectedRequest.id,
-        category: selectedRequest.category,
-        payout: requestPayout(selectedRequest),
+        tag: selectedRequest.tag,
+        payout: selectedRequest.payout,
         messages: scenario.chat,
         brief: scenario.brief,
         briefUnseen: true,
@@ -1905,7 +1723,7 @@ export default function ExpertDashboard() {
 
   function handleCompleteConsultation() {
     if (!openConsultation) return
-    const { id, category, payout } = openConsultation
+    const { id, tag, payout } = openConsultation
     setConsultations((prev) => prev.filter((c) => c.id !== id))
     setOpenConsultationId(null)
     setCompletedPayout(payout)
@@ -1913,7 +1731,7 @@ export default function ExpertDashboard() {
     setHistoryItems((prev) => [
       {
         id: `h-new-${Date.now()}`,
-        category,
+        tag,
         querySnippet: SCENARIOS[id].historySnippet,
         payout,
         daysAgo: 0,

@@ -1,5 +1,3 @@
-import type { CategoryId } from './categories'
-
 export type ExpertTierId =
   | 'supervised-candidate'
   | 'academy-expert'
@@ -106,71 +104,6 @@ export const tiers: Record<ExpertTierId, TierDefinition> = {
 
 export const tierIds = Object.keys(tiers) as ExpertTierId[]
 
-// Which tiers are eligible per category — enforces safeguarding and safety-critical rules
-const categoryTierEligibility: Record<CategoryId, ExpertTierId[]> = {
-  career: [
-    'supervised-candidate',
-    'academy-expert',
-    'verified-professional',
-    'senior-verified-professional',
-  ],
-  plumber: [
-    'verified-professional',
-    'senior-verified-professional',
-  ],
-  medical: [
-    'verified-professional',
-    'senior-verified-professional',
-  ],
-  legal: [
-    'verified-professional',
-    'senior-verified-professional',
-  ],
-  immigration: [
-    'verified-professional',
-    'senior-verified-professional',
-  ],
-  financial: [
-    'verified-professional',
-    'senior-verified-professional',
-  ],
-  'mental-health': [
-    'verified-professional',
-    'senior-verified-professional',
-  ],
-}
-
-export function eligibleTiersFor(categoryId: CategoryId): TierDefinition[] {
-  const ids = categoryTierEligibility[categoryId] ?? ['verified-professional', 'senior-verified-professional']
-  return ids.map((id) => tiers[id])
-}
-
-export function lowestPriceFor(categoryId: CategoryId): number {
-  const eligible = eligibleTiersFor(categoryId)
-  return Math.min(...eligible.map((t) => t.price))
-}
-
 export function callPriceFor(tierId: ExpertTierId): number | null {
   return tiers[tierId].callPrice ?? null
-}
-
-export function recommendTierFor(
-  categoryId: CategoryId,
-  gravity: 'routine' | 'standard' | 'elevated'
-): ExpertTierId {
-  const eligible = eligibleTiersFor(categoryId)
-  const ids = eligible.map((t) => t.id)
-
-  if (gravity === 'elevated') {
-    if (ids.includes('senior-verified-professional')) return 'senior-verified-professional'
-    return ids[ids.length - 1] // highest available
-  }
-  if (gravity === 'routine') {
-    if (ids.includes('supervised-candidate')) return 'supervised-candidate'
-    if (ids.includes('academy-expert')) return 'academy-expert'
-  }
-  // standard
-  if (ids.includes('verified-professional')) return 'verified-professional'
-  if (ids.includes('academy-expert')) return 'academy-expert'
-  return ids[0]
 }

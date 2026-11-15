@@ -1,0 +1,240 @@
+import { tiers, type ExpertTierId, type TierDefinition } from './tiers'
+
+// Peasy is an app for pet help only. This module holds everything that is specific to that:
+// the tags a client picks, which expert levels may answer what, and the demo experts.
+
+// ─── Tags ─────────────────────────────────────────────────────────────────────
+
+export type SpeciesId = 'dog' | 'cat' | 'rabbit' | 'small-pet' | 'bird' | 'reptile' | 'other'
+
+export const speciesOptions: { id: SpeciesId; label: string; noun: string; hint?: string }[] = [
+  { id: 'dog', label: 'Dog', noun: 'dog' },
+  { id: 'cat', label: 'Cat', noun: 'cat' },
+  { id: 'rabbit', label: 'Rabbit', noun: 'rabbit' },
+  { id: 'small-pet', label: 'Small pet', noun: 'small pet', hint: 'Hamster, guinea pig, gerbil…' },
+  { id: 'bird', label: 'Bird', noun: 'bird' },
+  { id: 'reptile', label: 'Reptile', noun: 'reptile' },
+  { id: 'other', label: 'Other', noun: 'pet' },
+]
+
+export type TopicId =
+  | 'health'
+  | 'behaviour'
+  | 'feeding'
+  | 'training'
+  | 'vet-advice'
+  | 'older-pet'
+  | 'new-pet'
+  | 'other'
+
+const allTiers: ExpertTierId[] = ['supervised-candidate', 'academy-expert', 'verified-professional', 'senior-verified-professional']
+const registeredOnly: ExpertTierId[] = ['verified-professional', 'senior-verified-professional']
+
+export type PetTopic = {
+  id: TopicId
+  label: string
+  // Which expert levels may answer this topic. Anything about health goes to experts with external
+  // credentials (for vets, RCVS registration); Academy levels only handle everyday-care topics.
+  eligible: ExpertTierId[]
+  recommended: ExpertTierId
+}
+
+export const topicOptions: PetTopic[] = [
+  { id: 'health', label: 'Illness or injury', eligible: registeredOnly, recommended: 'verified-professional' },
+  { id: 'vet-advice', label: "Understanding my vet's advice", eligible: registeredOnly, recommended: 'senior-verified-professional' },
+  { id: 'older-pet', label: 'Older pet', eligible: registeredOnly, recommended: 'senior-verified-professional' },
+  { id: 'behaviour', label: 'Behaviour', eligible: ['academy-expert', ...registeredOnly], recommended: 'verified-professional' },
+  { id: 'feeding', label: 'Food and weight', eligible: allTiers, recommended: 'academy-expert' },
+  { id: 'training', label: 'Training', eligible: allTiers, recommended: 'academy-expert' },
+  { id: 'new-pet', label: 'New pet', eligible: allTiers, recommended: 'academy-expert' },
+  { id: 'other', label: 'Something else', eligible: registeredOnly, recommended: 'verified-professional' },
+]
+
+const tierRank: Record<ExpertTierId, number> = {
+  'supervised-candidate': 0,
+  'academy-expert': 1,
+  'verified-professional': 2,
+  'senior-verified-professional': 3,
+}
+
+function topicsFor(topicIds: TopicId[]): PetTopic[] {
+  return topicOptions.filter((topic) => topicIds.includes(topic.id))
+}
+
+// Only tiers that every selected topic allows. With nothing selected, fall back to the safe set.
+export function eligibleTiersFor(topicIds: TopicId[]): TierDefinition[] {
+  const selected = topicsFor(topicIds)
+  if (selected.length === 0) return registeredOnly.map((id) => tiers[id])
+  const ids = allTiers.filter((id) => selected.every((topic) => topic.eligible.includes(id)))
+  return (ids.length > 0 ? ids : registeredOnly).map((id) => tiers[id])
+}
+
+// The most demanding topic decides the recommended level.
+export function recommendTierFor(topicIds: TopicId[]): ExpertTierId {
+  const eligible = eligibleTiersFor(topicIds).map((tier) => tier.id)
+  const selected = topicsFor(topicIds)
+  const wanted = selected.reduce<ExpertTierId>(
+    (top, topic) => (tierRank[topic.recommended] > tierRank[top] ? topic.recommended : top),
+    selected[0]?.recommended ?? 'verified-professional',
+  )
+  return eligible.includes(wanted) ? wanted : eligible[eligible.length - 1]
+}
+
+export function lowestPrice(): number {
+  return Math.min(...allTiers.map((id) => tiers[id].price))
+}
+
+// ─── Intake follow-ups ("Tell us more") ───────────────────────────────────────
+
+export type IntakeField =
+  | { type: 'chips'; id: 'duration' | 'seenVet' | 'age'; question: string; options: string[] }
+  | { type: 'attachment'; hint: string }
+
+export const intakeFields: IntakeField[] = [
+  { type: 'chips', id: 'duration', question: 'How long has this been going on?', options: ['Just today', 'A few days', 'A few weeks', 'Longer'] },
+  { type: 'chips', id: 'seenVet', question: 'Has your pet seen a vet about it?', options: ['Yes', 'No', 'Not yet, but planning to'] },
+  { type: 'chips', id: 'age', question: "How old is your pet?", options: ['Under 1', '1 to 7', '8 or older', 'Not sure'] },
+  { type: 'attachment', hint: 'Add a photo, short video or notes from your vet' },
+]
+
+export const scopeNotice =
+  "Guidance only. Your expert can't examine your pet or prescribe medicine through chat, and chat is not a substitute for seeing a vet."
+
+// ─── Emergency ────────────────────────────────────────────────────────────────
+
+export const emergencyCopy = {
+  title: 'This sounds urgent',
+  body: "If your pet is in danger, don't wait for an online reply. Call your own vet now (practices have an out-of-hours number) or go to your nearest emergency vet. Ringing ahead lets them prepare.",
+  examples: 'For example: swallowed something poisonous, collapse, trouble breathing, a seizure, heavy bleeding or a serious injury.',
+  source: { label: 'PDSA: emergency care for pets', url: 'https://www.pdsa.org.uk/pet-help-and-advice/looking-after-your-pet/all-pets/emergency-care-for-pets' },
+}
+
+// ─── Experts ──────────────────────────────────────────────────────────────────
+
+export type PetExpert = {
+  name: string
+  firstName: string
+  title: string
+  credentials: string
+  location: string
+  rating: string
+  reviewCount: string
+  image: string
+  verificationItems: string[]
+}
+
+// One demo expert per tier, so the person matched always fits the level the client chose.
+export const expertsByTier: Record<ExpertTierId, PetExpert> = {
+  'supervised-candidate': {
+    name: 'Priya Sharma',
+    firstName: 'Priya',
+    title: 'Pet care trainee (supervised)',
+    credentials: 'Peasy Academy candidate · 4 months',
+    location: 'London, UK',
+    rating: '4.81',
+    reviewCount: '21 reviews',
+    image: 'https://images.unsplash.com/photo-1594744803329-e58b31de8bf5?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
+    verificationItems: ['Identity verified', 'Currently in Peasy Academy training', 'Every reply reviewed by a supervisor'],
+  },
+  'academy-expert': {
+    name: 'Natalie Chen',
+    firstName: 'Natalie',
+    title: 'Pet care and puppy training coach',
+    credentials: 'Peasy Academy Expert · Pet care pathway',
+    location: 'London, UK',
+    rating: '4.93',
+    reviewCount: '138 reviews',
+    image: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
+    verificationItems: ['Identity verified', 'Completed the Peasy Academy pet care pathway', 'Scope limited to everyday care, feeding and training'],
+  },
+  'verified-professional': {
+    name: 'Dr Sarah Okafor',
+    firstName: 'Sarah',
+    title: 'Veterinary surgeon',
+    credentials: 'RCVS registered · Small animal · 7 yrs',
+    location: 'Bristol, UK',
+    rating: '4.98',
+    reviewCount: '203 reviews',
+    image: 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
+    verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Scope limited to guidance, not diagnosis or prescribing'],
+  },
+  'senior-verified-professional': {
+    name: 'Dr Maya Patel',
+    firstName: 'Maya',
+    title: 'Veterinary surgeon',
+    credentials: 'RCVS registered · Small animal and behaviour · 11 yrs',
+    location: 'Manchester, UK',
+    rating: '4.96',
+    reviewCount: '192 reviews',
+    image: 'https://images.unsplash.com/photo-1680001370835-14091dcc05f3?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBVSyUyMGZlbWFsZSUyMGRvY3RvciUyMHBvcnRyYWl0JTIwaGVhZHNob3R8ZW58MXx8fHwxNzkxODgyMTQwfDA&ixlib=rb-4.1.0&q=80&w=1080',
+    verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Experienced with complex and long-running cases'],
+  },
+}
+
+// ─── What the client sees for one consultation ────────────────────────────────
+
+export type PetDetails = Partial<Record<'duration' | 'seenVet' | 'age', string>>
+
+export type PetContext = {
+  expert: PetExpert & { clientMessage: string; expertMessage: string }
+  petLabel: string
+  matchReason: string
+  includedExpert: string
+  matchingNoun: string
+  matchingDescription: string
+  consultationSummary: string
+  nextSteps: string[]
+}
+
+function joinWords(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? ''
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+}
+
+export function buildPetContext(input: {
+  speciesId: SpeciesId
+  topicIds: TopicId[]
+  tierId: ExpertTierId
+  details: PetDetails
+  text: string
+}): PetContext {
+  const species = speciesOptions.find((s) => s.id === input.speciesId) ?? speciesOptions[0]
+  const topicLabels = topicsFor(input.topicIds).map((t) => t.label.toLowerCase())
+  const expert = expertsByTier[input.tierId]
+  const tier = tiers[input.tierId]
+  const topicPhrase = topicLabels.length > 0 ? joinWords(topicLabels) : 'general care'
+
+  const ageSentence: Record<string, string> = {
+    'Under 1': 'They are under a year old.',
+    '1 to 7': 'They are between 1 and 7 years old.',
+    '8 or older': 'They are 8 years old or older.',
+  }
+  const detailBits = [
+    input.details.age ? ageSentence[input.details.age] ?? '' : '',
+    input.details.duration ? `This has been going on ${input.details.duration.toLowerCase()}.` : '',
+    input.details.seenVet === 'Yes' ? 'They have already seen a vet.' : input.details.seenVet === 'No' ? "They haven't seen a vet yet." : '',
+  ].filter(Boolean)
+
+  const clientMessage = input.text.trim()
+    ? input.text.trim()
+    : `Hi ${expert.firstName} — I'd like help with my ${species.noun}. It's about ${topicPhrase}. ${detailBits.join(' ')}`.trim()
+
+  const expertMessage =
+    `Hello, and thanks for the details. I can't examine your ${species.noun} from here, but I can help you make sense of what you're seeing and what to do next.\n\n` +
+    `A couple of questions first: has anything changed recently, such as food, routine or surroundings? And is there anything that seems to make it better or worse?`
+
+  return {
+    expert: { ...expert, clientMessage, expertMessage },
+    petLabel: `${species.label} · ${joinWords(topicsFor(input.topicIds).map((t) => t.label))}`,
+    matchReason: `${expert.firstName} works with ${species.noun === 'pet' ? 'pets' : `${species.noun}s`} and is matched on what you told us: ${topicPhrase}.`,
+    includedExpert: `Matched to a ${tier.name}`,
+    matchingNoun: 'pet experts',
+    matchingDescription: `Matching you with a ${tier.name} who works with ${species.noun === 'pet' ? 'pets' : `${species.noun}s`}.`,
+    consultationSummary: `${expert.firstName} went through what you've seen, explained what to keep an eye on and when it should be looked at in person, and suggested questions to take to your own vet.`,
+    nextSteps: [
+      'Note down when it started, how often it happens and anything that makes it better or worse',
+      'Take photos or short videos to show your vet',
+      'Book an appointment with your own vet if it continues or gets worse, and call straight away if your pet seems in distress',
+    ],
+  }
+}

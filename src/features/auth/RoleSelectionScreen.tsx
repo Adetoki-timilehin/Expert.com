@@ -14,14 +14,14 @@ const roles: {
   {
     value: 'client',
     title: 'I need expert help',
-    description: 'Find a trusted specialist for a focused consultation.',
-    detail: 'Describe what you need, review the price and get matched.',
+    description: 'Get help with your pet from vets and pet experts.',
+    detail: 'Tell us about your pet, see the price and get matched.',
   },
   {
     value: 'expert',
     title: 'I provide expert help',
     description: 'Manage requests, consultations and your expert profile.',
-    detail: 'For qualified experts and people exploring an expert pathway.',
+    detail: 'For vets, vet nurses and other pet professionals, and people building experience.',
   },
 ]
 
@@ -37,7 +37,7 @@ export default function RoleSelectionScreen() {
   }
 
   return (
-    <AppShell statusLabel="UK expert marketplace">
+    <AppShell statusLabel="UK pet help">
       <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 flex flex-col">
           <div className="flex items-center gap-2 pt-4 mb-12">
             <div className="w-8 h-8 rounded-xl bg-[var(--color-accent)] flex items-center justify-center">

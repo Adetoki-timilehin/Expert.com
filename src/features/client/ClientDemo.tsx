@@ -1,10 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import AppShell from '../../components/layout/AppShell'
 import FeedbackPrompt from '../../components/feedback/FeedbackPrompt'
-import { categories, categoryIds, getCategory, type CategoryDefinition, type CategoryId } from '../../data/categories'
-import { classifyRequest, type ClassificationResult } from '../../lib/classifyRequest'
-import { callPriceFor, eligibleTiersFor, lowestPriceFor, recommendTierFor, tiers, type ExpertTierId, type TierDefinition } from '../../data/tiers'
-import { chatTotalFor, expertPayoutFor, expertBonusFor, priorityAvailable, recommendUrgencyFor, urgencyLevels, type UrgencyId } from '../../data/urgency'
+import {
+  buildPetContext,
+  eligibleTiersFor,
+  emergencyCopy,
+  intakeFields,
+  lowestPrice,
+  recommendTierFor,
+  scopeNotice,
+  speciesOptions,
+  topicOptions,
+  type PetContext,
+  type PetDetails,
+  type SpeciesId,
+  type TopicId,
+} from '../../data/pets'
+import { tiers, type ExpertTierId, type TierDefinition } from '../../data/tiers'
 import { generateSlots, groupSlotsByDay, type CallSlot } from '../../data/availability'
 
 /*
@@ -38,37 +50,39 @@ function getInitialClientScreen(): Screen {
   return clientScreens.includes(saved as Screen) ? saved as Screen : 'landing'
 }
 
-function getInitialCategoryId(): CategoryId {
-  const saved = localStorage.getItem('specialist.client.category') as CategoryId | null
-  return saved && categoryIds.includes(saved) ? saved : 'legal'
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function getInitialSpecies(): SpeciesId | null {
+  const saved = localStorage.getItem('specialist.client.species') as SpeciesId | null
+  return saved && speciesOptions.some((s) => s.id === saved) ? saved : null
+}
+
+function getInitialTopics(): TopicId[] {
+  const saved = readJson<TopicId[]>('specialist.client.topics', [])
+  return saved.filter((id) => topicOptions.some((t) => t.id === id))
 }
 
 export default function ClientDemo() {
   const [screen, setScreen] = useState<Screen>(getInitialClientScreen)
-  const [categoryId, setCategoryId] = useState<CategoryId>(getInitialCategoryId)
+  const [speciesId, setSpeciesId] = useState<SpeciesId | null>(getInitialSpecies)
+  const [topicIds, setTopicIds] = useState<TopicId[]>(getInitialTopics)
+  const [details, setDetails] = useState<PetDetails>(() => readJson<PetDetails>('specialist.client.details', {}))
   const [requestText, setRequestText] = useState(() =>
     localStorage.getItem('specialist.client.request') || ''
-  )
-  const [classification, setClassification] = useState<ClassificationResult>(
-    () => classifyRequest(requestText, categoryId)
   )
   const [selectedTierId, setSelectedTierId] = useState<ExpertTierId>(() => {
     const saved = localStorage.getItem('specialist.client.tier') as ExpertTierId | null
     const savedScreen = localStorage.getItem('specialist.client.screen')
     // Only restore saved tier if user is mid-flow (not starting fresh)
     if (saved && savedScreen && savedScreen !== 'landing' && savedScreen !== 'intake') return saved
-    // Otherwise derive from the stored request so it's always coherent
-    const storedRequest = localStorage.getItem('specialist.client.request') || ''
-    const storedCategory = localStorage.getItem('specialist.client.category') as CategoryId | null
-    const catId: CategoryId = storedCategory && ['plumber','medical','legal','career','immigration','financial','mental-health'].includes(storedCategory) ? storedCategory : 'legal'
-    const result = classifyRequest(storedRequest, catId)
-    return recommendTierFor(result.categoryId, result.gravity)
-  })
-  const [urgencyChoice, setUrgencyChoice] = useState<UrgencyId>(() => {
-    const saved = localStorage.getItem('specialist.client.urgency')
-    const savedScreen = localStorage.getItem('specialist.client.screen')
-    // Standard is always the default; a saved Priority choice only survives mid-flow
-    return saved === 'priority' && savedScreen && savedScreen !== 'landing' && savedScreen !== 'intake' ? 'priority' : 'standard'
+    return recommendTierFor(getInitialTopics())
   })
   const [consultationComplete, setConsultationComplete] = useState(
     () => localStorage.getItem('specialist.client.consultationComplete') === 'true'
@@ -96,22 +110,24 @@ export default function ClientDemo() {
     callSlots.find((s) => s.id === activeSlotId) ??
     upcomingSlots[0] ??
     null
-  const category = getCategory(categoryId)
-  // Priority is not offered in crisis-sensitive cases; fall back to Standard if it becomes unavailable
-  const urgencyId: UrgencyId = urgencyChoice === 'priority' && priorityAvailable(categoryId, classification) ? 'priority' : 'standard'
-
-  useEffect(() => {
-    localStorage.setItem('specialist.client.urgency', urgencyId)
-  }, [urgencyId])
+  const consult = buildPetContext({
+    speciesId: speciesId ?? 'dog',
+    topicIds,
+    tierId: selectedTierId,
+    details,
+    text: requestText,
+  })
 
   useEffect(() => {
     localStorage.setItem('specialist.client.screen', screen)
   }, [screen])
 
   useEffect(() => {
-    localStorage.setItem('specialist.client.category', categoryId)
+    localStorage.setItem('specialist.client.species', speciesId ?? '')
+    localStorage.setItem('specialist.client.topics', JSON.stringify(topicIds))
+    localStorage.setItem('specialist.client.details', JSON.stringify(details))
     localStorage.setItem('specialist.client.request', requestText)
-  }, [categoryId, requestText])
+  }, [speciesId, topicIds, details, requestText])
 
   useEffect(() => {
     localStorage.setItem('specialist.client.chatReturn', chatReturnScreen)
@@ -156,17 +172,16 @@ export default function ClientDemo() {
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {screen === 'landing' && (
           <LandingScreen
-            initialCategory={categoryId}
-            initialQuery={requestText}
+            initialSpecies={speciesId}
+            initialTopics={topicIds}
             onHistory={() => setScreen('history')}
-            onNext={(nextCategory, query) => {
-              setRequestText(query)
-              const result = classifyRequest(query, nextCategory)
-              setClassification(result)
-              setCategoryId(result.categoryId)
-              setSelectedTierId(recommendTierFor(result.categoryId, result.gravity))
-              setUrgencyChoice('standard')
+            onNext={(nextSpecies, nextTopics) => {
+              setSpeciesId(nextSpecies)
+              setTopicIds(nextTopics)
+              setSelectedTierId(recommendTierFor(nextTopics))
               // Clear per-consultation state so it doesn't bleed into the new flow
+              setDetails({})
+              setRequestText('')
               setConsultationComplete(false)
               setChatReturnScreen('match')
               localStorage.removeItem('specialist.client.consultationComplete')
@@ -177,43 +192,36 @@ export default function ClientDemo() {
         )}
         {screen === 'intake' && (
           <IntakeScreen
-            classification={classification}
-            categoryId={categoryId}
-            question={requestText}
-            onSelectCategory={(nextCategory) => {
-              const result = classifyRequest(requestText, nextCategory)
-              setCategoryId(nextCategory)
-              setClassification(result)
-              setSelectedTierId(recommendTierFor(nextCategory, result.gravity))
-            }}
+            initialDetails={details}
+            initialText={requestText}
             onBack={() => setScreen('landing')}
-            onNext={() => setScreen('pricing')}
+            onNext={(nextDetails, nextText) => {
+              setDetails(nextDetails)
+              setRequestText(nextText)
+              setScreen('pricing')
+            }}
           />
         )}
         {screen === 'pricing' && (
           <PricingScreen
-            category={category}
-            categoryId={categoryId}
-            classification={classification}
+            consult={consult}
+            topicIds={topicIds}
             tierId={selectedTierId}
-            urgencyId={urgencyId}
             onTierChange={setSelectedTierId}
-            onUrgencyChange={setUrgencyChoice}
             onNext={() => setScreen('matching')}
           />
         )}
         {screen === 'matching' && (
           <MatchingScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
             onNext={() => setScreen('match')}
           />
         )}
         {screen === 'match' && (
           <MatchConfirmationScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
-            urgencyId={urgencyId}
             onRematch={() => setScreen('matching')}
             onStartChat={() => {
               setChatReturnScreen('match')
@@ -227,7 +235,7 @@ export default function ClientDemo() {
         )}
         {screen === 'chat' && (
           <ChatScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
             onBookCall={() => {
               setCallFromChat(true)
@@ -242,7 +250,6 @@ export default function ClientDemo() {
         )}
         {screen === 'call-slots' && (
           <CallSlotsScreen
-            category={category}
             tierId={selectedTierId}
             fromChat={callFromChat}
             onSelect={(slot) => {
@@ -254,7 +261,7 @@ export default function ClientDemo() {
         )}
         {screen === 'call-confirm' && activeSlot && (
           <CallConfirmScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
             slot={activeSlot}
             fromChat={callFromChat}
@@ -263,7 +270,7 @@ export default function ClientDemo() {
         )}
         {screen === 'call-upcoming' && activeSlot && (
           <CallUpcomingScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
             slot={activeSlot}
             onJoin={() => setScreen('call-active')}
@@ -271,7 +278,7 @@ export default function ClientDemo() {
         )}
         {screen === 'call-active' && (
           <CallActiveScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
             onComplete={() => {
               if (activeSlotId) {
@@ -284,25 +291,23 @@ export default function ClientDemo() {
         )}
         {screen === 'call-complete' && (
           <CallCompleteScreen
-            category={category}
+            consult={consult}
             onHistory={() => setScreen('history')}
             onHome={() => setScreen('landing')}
           />
         )}
         {screen === 'complete' && (
           <ConsultationCompleteScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
-            urgencyId={urgencyId}
             onHistory={() => setScreen('history')}
             onHome={() => setScreen('landing')}
           />
         )}
         {screen === 'history' && (
           <ConsultationHistoryScreen
-            category={category}
+            consult={consult}
             tierId={selectedTierId}
-            urgencyId={urgencyId}
             complete={consultationComplete}
             upcomingSlots={upcomingSlots}
             onOpen={() => {
@@ -358,34 +363,102 @@ function ProgressTrack({ total, done }: { total: number; done: number }) {
 
 // ─── Screen 1: Landing ────────────────────────────────────────────────────────
 
-const categoryGridLabel: Record<CategoryId, string> = {
-  plumber: 'Home & property',
-  medical: 'Medical',
-  legal: 'Legal',
-  career: 'Career',
-  immigration: 'Immigration',
-  financial: 'Finance',
-  'mental-health': 'Mental health',
+function Chip({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string
+  selected: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className="min-h-10 rounded-xl px-3.5 text-[12px] font-semibold border transition-colors duration-150"
+      style={{
+        background: selected ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
+        borderColor: selected ? 'var(--color-accent)' : 'var(--color-slate-700)',
+        color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-200)',
+      }}
+    >
+      {label}
+    </button>
+  )
+}
+
+function EmergencyCard({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
+      <div className="pt-2 pb-6">
+        <h2 className="text-[var(--color-slate-100)] text-[19px] font-semibold leading-tight mb-2">
+          {emergencyCopy.title}
+        </h2>
+        <p className="text-[13px] leading-relaxed text-[var(--color-slate-200)] mb-3">{emergencyCopy.body}</p>
+        <p className="text-[12px] leading-relaxed text-[var(--color-slate-400)]">{emergencyCopy.examples}</p>
+      </div>
+
+      <div
+        className="rounded-2xl p-4 border mb-6"
+        style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+      >
+        <p className="text-[12px] leading-relaxed text-[var(--color-slate-200)]">
+          Chat with an expert can't treat an emergency. The quickest help is a vet who can see your pet.
+        </p>
+        <a
+          href={emergencyCopy.source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-block text-[11px] mt-2 underline"
+          style={{ color: 'var(--color-logo-wordmark)' }}
+        >
+          {emergencyCopy.source.label}
+        </a>
+      </div>
+
+      <AccentBtn onClick={onClose} className="mt-auto">
+        Back to my request
+      </AccentBtn>
+    </div>
+  )
 }
 
 function LandingScreen({
-  initialCategory,
-  initialQuery,
+  initialSpecies,
+  initialTopics,
   onHistory,
   onNext,
 }: {
-  initialCategory: CategoryId
-  initialQuery: string
+  initialSpecies: SpeciesId | null
+  initialTopics: TopicId[]
   onHistory: () => void
-  onNext: (category: CategoryId, query: string) => void
+  onNext: (species: SpeciesId, topics: TopicId[]) => void
 }) {
-  const [query, setQuery] = useState(initialQuery)
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId>(initialCategory)
+  const [species, setSpecies] = useState<SpeciesId | null>(initialSpecies)
+  const [topics, setTopics] = useState<TopicId[]>(initialTopics)
+  const [emergency, setEmergency] = useState(false)
+  const [showEmergencyCard, setShowEmergencyCard] = useState(false)
 
-  function selectCategory(id: CategoryId) {
-    setSelectedCategory(id)
-    setQuery(categories[id].landingQuery)
+  function toggleTopic(id: TopicId) {
+    setTopics((current) => (current.includes(id) ? current.filter((t) => t !== id) : [...current, id]))
   }
+
+  function toggleEmergency() {
+    if (emergency) {
+      setEmergency(false)
+      return
+    }
+    setEmergency(true)
+    setShowEmergencyCard(true)
+  }
+
+  if (showEmergencyCard) {
+    return <EmergencyCard onClose={() => setShowEmergencyCard(false)} />
+  }
+
+  const ready = species !== null && topics.length > 0
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -393,7 +466,7 @@ function LandingScreen({
       <div className="mb-6 pt-2">
         <div className="flex items-center justify-between mb-4">
           <p className="text-[var(--color-slate-400)] text-[11px] font-semibold tracking-[0.14em] uppercase">
-            UK-Verified Experts · 24/7
+            Vets &amp; pet experts · 24/7
           </p>
           <button
             type="button"
@@ -404,7 +477,7 @@ function LandingScreen({
           </button>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {['Identity checked', 'UK based', 'Encrypted'].map((b) => (
+          {['Credentials checked', 'UK based', 'Encrypted'].map((b) => (
             <div
               key={b}
               className="flex items-center gap-1.5 rounded-full px-2.5 py-1 border"
@@ -419,63 +492,76 @@ function LandingScreen({
         </div>
       </div>
 
-      {/* Category grid — tap to select and pre-fill */}
-      <div className="mb-5">
+      <h1 className="font-display text-[30px] leading-[1.15] text-[var(--color-slate-100)] mb-6">
+        Get help with your pet
+      </h1>
+
+      {/* Species */}
+      <div className="mb-6">
         <p className="text-[10px] uppercase tracking-wide font-semibold mb-3 text-[var(--color-slate-400)]">
-          What do you need help with?
+          Which pet is it about?
         </p>
-        <div className="grid grid-cols-2 gap-2.5">
-          {categoryIds.map((id) => {
-            const selected = selectedCategory === id
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => selectCategory(id)}
-                aria-pressed={selected}
-                className="rounded-2xl p-3 border text-left transition-colors flex items-center gap-2.5 min-h-[56px]"
-                style={{
-                  background: selected ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
-                  borderColor: selected ? 'var(--color-accent)' : 'var(--color-slate-700)',
-                }}
-              >
-                <span
-                  className="w-8 h-8 flex-shrink-0 rounded-lg flex items-center justify-center"
-                  style={{ background: 'var(--color-slate-800)' }}
-                >
-                  <CategoryIcon category={id} />
-                </span>
-                <span className="text-[12px] font-semibold leading-snug text-[var(--color-slate-100)]">
-                  {categoryGridLabel[id]}
-                </span>
-              </button>
-            )
-          })}
+        <div className="flex flex-wrap gap-2">
+          {speciesOptions.map((option) => (
+            <Chip
+              key={option.id}
+              label={option.label}
+              selected={species === option.id}
+              onClick={() => setSpecies(species === option.id ? null : option.id)}
+            />
+          ))}
+        </div>
+        {species === 'small-pet' && (
+          <p className="text-[11px] mt-2" style={{ color: 'var(--color-slate-400)' }}>
+            {speciesOptions.find((o) => o.id === 'small-pet')?.hint}
+          </p>
+        )}
+      </div>
+
+      {/* Topics */}
+      <div className="mb-6">
+        <p className="text-[10px] uppercase tracking-wide font-semibold mb-1 text-[var(--color-slate-400)]">
+          What's it about?
+        </p>
+        <p className="text-[11px] mb-3" style={{ color: 'var(--color-slate-600)' }}>Pick all that apply</p>
+        <div className="flex flex-wrap gap-2">
+          {topicOptions.map((option) => (
+            <Chip
+              key={option.id}
+              label={option.label}
+              selected={topics.includes(option.id)}
+              onClick={() => toggleTopic(option.id)}
+            />
+          ))}
         </div>
       </div>
 
-      {/* Text input */}
-      <div className="relative mb-3">
-        <textarea
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Describe your problem or question…"
-          maxLength={500}
-          rows={3}
-          className="w-full text-[var(--color-slate-100)] text-[14px] leading-[1.65] rounded-2xl px-4 pt-4 pb-4 resize-none outline-none transition-colors duration-200"
+      {/* Emergency */}
+      <div className="mb-6">
+        <button
+          type="button"
+          onClick={toggleEmergency}
+          aria-pressed={emergency}
+          className="w-full rounded-2xl px-4 py-3 border flex items-center gap-3 text-left"
           style={{
-            background: 'var(--color-ground-deep)',
-            border: '1px solid var(--color-slate-700)',
+            background: emergency ? 'var(--color-slate-800)' : 'var(--color-slate-900)',
+            borderColor: emergency ? 'var(--color-slate-200)' : 'var(--color-slate-700)',
           }}
-          onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
-          onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--color-slate-700)')}
-        />
-        <div className="absolute bottom-3 right-3 text-[11px]" style={{ color: 'var(--color-slate-600)' }}>
-          {query.length}/500
-        </div>
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true" className="flex-shrink-0">
+            <path d="M9 2.5l7 12.5H2L9 2.5z" stroke="var(--color-slate-200)" strokeWidth="1.5" strokeLinejoin="round"/>
+            <path d="M9 7.5v3M9 12.5h.01" stroke="var(--color-slate-200)" strokeWidth="1.5" strokeLinecap="round"/>
+          </svg>
+          <span className="min-w-0">
+            <span className="block text-[13px] font-semibold text-[var(--color-slate-100)]">It's an emergency</span>
+            <span className="block text-[11px]" style={{ color: 'var(--color-slate-400)' }}>
+              {emergency ? 'Please contact a vet now. You can still continue below.' : 'Poisoning, collapse, trouble breathing, seizure, heavy bleeding'}
+            </span>
+          </span>
+        </button>
       </div>
 
-      <AccentBtn onClick={() => onNext(selectedCategory, query)} disabled={!query.trim()}>
+      <AccentBtn onClick={() => species && onNext(species, topics)} disabled={!ready} className="mt-auto">
         Tell us more
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="M3 8h10M9 4l4 4-4 4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
@@ -483,79 +569,9 @@ function LandingScreen({
       </AccentBtn>
 
       <p className="text-center text-[11px] mt-3" style={{ color: 'var(--color-slate-600)' }}>
-        From £12 · No subscription required
+        From £{lowestPrice()} · No subscription required
       </p>
     </div>
-  )
-}
-
-function CategoryIcon({ category }: { category: CategoryId }) {
-  const shared = {
-    stroke: 'var(--color-slate-200)',
-    strokeWidth: 1.5,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  }
-
-  if (category === 'plumber') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <path d="M4 16l8-8M10 6l1.5-1.5a3 3 0 014.2 4.2L14 10.5" {...shared}/>
-        <circle cx="5.5" cy="14.5" r="2" {...shared}/>
-      </svg>
-    )
-  }
-  if (category === 'medical') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <path d="M10 3v14M3 10h14" {...shared}/>
-        <circle cx="10" cy="10" r="7" {...shared}/>
-      </svg>
-    )
-  }
-  if (category === 'legal') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <path d="M10 3v14M5 6h10M4 7l-2 5h4L4 7zM16 7l-2 5h4l-2-5zM6 17h8" {...shared}/>
-      </svg>
-    )
-  }
-  if (category === 'career') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <path d="M10 9a3 3 0 100-6 3 3 0 000 6zM5 17c0-3 2-5 5-5" {...shared}/>
-        <path d="M12 14l1.5 1.5L16 13" stroke="var(--color-accent)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-      </svg>
-    )
-  }
-  if (category === 'immigration') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <circle cx="10" cy="10" r="7" {...shared}/>
-        <path d="M10 3c-2 2-3 4.5-3 7s1 5 3 7M10 3c2 2 3 4.5 3 7s-1 5-3 7M3 10h14" {...shared}/>
-      </svg>
-    )
-  }
-  if (category === 'financial') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <path d="M10 4v2M10 14v2M6 8h4a2 2 0 010 4H7a2 2 0 000 4h6" {...shared}/>
-        <circle cx="10" cy="10" r="7" {...shared}/>
-      </svg>
-    )
-  }
-  if (category === 'mental-health') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <path d="M10 17s-7-4.5-7-9a5 5 0 0110 0" {...shared}/>
-        <path d="M13 8a3 3 0 014 4c0 2.5-2 4.5-4 6" {...shared}/>
-      </svg>
-    )
-  }
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path d="M10 9a3 3 0 100-6 3 3 0 000 6zM5 17c0-3 2-5 5-5s5 2 5 5" {...shared}/>
-    </svg>
   )
 }
 
@@ -616,84 +632,23 @@ function TierBadge({ tierId, size = 'sm' }: { tierId: ExpertTierId; size?: 'sm' 
   )
 }
 
-// ─── Screen 2: Intake ─────────────────────────────────────────────────────────
+// ─── Screen 2: Tell us more ───────────────────────────────────────────────────
 
 function IntakeScreen({
-  classification,
-  categoryId,
-  question,
-  onSelectCategory,
+  initialDetails,
+  initialText,
   onBack,
   onNext,
 }: {
-  classification: ClassificationResult
-  categoryId: CategoryId
-  question: string
-  onSelectCategory: (category: CategoryId) => void
+  initialDetails: PetDetails
+  initialText: string
   onBack: () => void
-  onNext: () => void
+  onNext: (details: PetDetails, text: string) => void
 }) {
-  const [showCategoryPicker, setShowCategoryPicker] = useState(false)
-  const [chipSelections, setChipSelections] = useState<Record<number, string>>({})
+  const [details, setDetails] = useState<PetDetails>(initialDetails)
+  const [text, setText] = useState(initialText)
   const [attachmentName, setAttachmentName] = useState<string | null>(null)
-  const [safetyAnswer, setSafetyAnswer] = useState<null | 'safe' | 'crisis'>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const category = categories[categoryId]
-  const fields = category.intakeFields ?? []
-  const emergencyNumber = classification.safetyMessage?.includes('0800 111 999') ? '0800111999' : '999'
-
-  // Mental-health crisis branch — full-screen, flow stops
-  if (safetyAnswer === 'crisis') {
-    return (
-      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
-        <div className="pt-2 pb-6">
-          <h2 className="text-[var(--color-slate-100)] text-[19px] font-semibold leading-tight mb-1">
-            Please reach out now
-          </h2>
-          <p className="text-[13px] leading-relaxed text-[var(--color-slate-400)]">
-            Your safety matters most. Connect with someone trained to help right now.
-          </p>
-        </div>
-
-        <div className="space-y-3 mb-8">
-          {[
-            { label: 'Samaritans', detail: 'Free · 24/7 · Confidential', number: '116123' },
-            { label: 'Crisis text line', detail: 'Text HELLO to 85258', number: null },
-            { label: 'Emergency services', detail: 'If you are in immediate danger', number: '999' },
-          ].map(({ label, detail, number }) => (
-            <div
-              key={label}
-              className="rounded-2xl p-4 border flex items-center justify-between"
-              style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-            >
-              <div>
-                <p className="text-[14px] font-semibold text-[var(--color-slate-100)]">{label}</p>
-                <p className="text-[12px] mt-0.5" style={{ color: 'var(--color-slate-400)' }}>{detail}</p>
-              </div>
-              {number && (
-                <a
-                  href={`tel:${number}`}
-                  className="min-h-10 px-4 rounded-xl text-[13px] font-semibold flex items-center"
-                  style={{ background: 'var(--color-accent)', color: 'white' }}
-                >
-                  Call
-                </a>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setSafetyAnswer(null)}
-          className="text-center text-[12px]"
-          style={{ color: 'var(--color-slate-600)' }}
-        >
-          I am safe — go back
-        </button>
-      </div>
-    )
-  }
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -702,246 +657,120 @@ function IntakeScreen({
           Step 1 of 2
         </p>
         <h2 className="text-[var(--color-slate-100)] text-[17px] font-semibold leading-tight">
-          A little context
+          Tell us more
         </h2>
         <p className="text-[12px] mt-1" style={{ color: 'var(--color-slate-400)' }}>
-          All optional — helps your expert prepare and makes the most of your time together.
+          All optional. It helps your expert prepare and makes the most of your time together.
         </p>
       </div>
 
       <ProgressTrack total={2} done={1}/>
 
-      {/* Urgent safety flag (non-mental-health categories) */}
-      {classification.urgentSafetyFlag && (
-        <div className="rounded-3xl p-5 mb-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
-          <p className="text-[11px] uppercase tracking-wide font-semibold mb-2 text-[var(--color-slate-100)]">
-            Urgent safety check
-          </p>
-          <p className="text-[11px] leading-relaxed mb-4 text-[var(--color-slate-400)]">{classification.safetyMessage}</p>
-          <button
-            type="button"
-            onClick={() => { window.location.href = `tel:${emergencyNumber}` }}
-            className="w-full min-h-11 rounded-2xl bg-[var(--color-accent)] text-white text-[12px] font-semibold"
-          >
-            Call {emergencyNumber === '999' ? '999' : 'gas emergency line'}
-          </button>
+      {/* Free text */}
+      <div className="relative mb-5">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Anything else you'd like your expert to know?"
+          aria-label="Anything else you'd like your expert to know"
+          maxLength={500}
+          rows={4}
+          className="w-full text-[var(--color-slate-100)] text-[14px] leading-[1.65] rounded-2xl px-4 pt-4 pb-7 resize-none outline-none transition-colors duration-200"
+          style={{ background: 'var(--color-ground-deep)', border: '1px solid var(--color-slate-700)' }}
+          onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
+          onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--color-slate-700)')}
+        />
+        <div className="absolute bottom-3 right-3 text-[11px]" style={{ color: 'var(--color-slate-600)' }}>
+          {text.length}/500
         </div>
-      )}
-
-      {/* Read-only query bubble */}
-      <div
-        className="rounded-2xl px-4 py-3.5 mb-4 border"
-        style={{ background: 'var(--color-ground-deep)', borderColor: 'var(--color-slate-800)' }}
-      >
-        <p className="text-[13px] leading-relaxed text-[var(--color-slate-200)]">{question}</p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-[11px] mt-2 font-medium"
-          style={{ color: 'var(--color-slate-600)' }}
-        >
-          Edit
-        </button>
       </div>
 
-      {/* Category chip */}
-      <div className="mb-5">
-        <button
-          type="button"
-          onClick={() => setShowCategoryPicker(!showCategoryPicker)}
-          className="flex items-center gap-2 rounded-full px-3 py-1.5 border"
-          style={{ background: 'var(--color-accent-soft)', borderColor: 'var(--color-accent-border)' }}
-        >
-          <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-            <path d="M2 5.5l2.5 2.5 4.5-5" stroke="var(--color-accent-text)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          <span className="text-[11px] font-semibold" style={{ color: 'var(--color-logo-wordmark)' }}>
-            {category.name}
-          </span>
-          <span className="text-[10px] ml-0.5" style={{ color: 'var(--color-accent-text)' }}>
-            Wrong category?
-          </span>
-          <svg
-            width="10" height="10" viewBox="0 0 10 10" fill="none"
-            className={`transition-transform duration-200 ${showCategoryPicker ? 'rotate-180' : ''}`}
-          >
-            <path d="M2 4l3 3 3-3" stroke="var(--color-accent-text)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </button>
-
-        {showCategoryPicker && (
-          <div className="flex flex-wrap gap-2 mt-3">
-            {categoryIds.map((cId) => (
-              <button
-                key={cId}
-                type="button"
-                onClick={() => {
-                  onSelectCategory(cId)
-                  setShowCategoryPicker(false)
-                  setChipSelections({})
-                  setAttachmentName(null)
-                  setSafetyAnswer(null)
-                }}
-                aria-pressed={categoryId === cId}
-                className="min-h-9 rounded-xl px-3 text-[10px] font-semibold border"
-                style={{
-                  color: categoryId === cId ? 'white' : 'var(--color-slate-400)',
-                  background: categoryId === cId ? 'var(--color-accent)' : 'var(--color-slate-900)',
-                  borderColor: categoryId === cId ? 'var(--color-accent)' : 'var(--color-slate-700)',
-                }}
-              >
-                {categories[cId].shortName}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Intake fields */}
+      {/* Follow-up questions */}
       <div className="space-y-5 mb-6">
-        {fields.map((field, idx) => {
+        {intakeFields.map((field) => {
           if (field.type === 'chips') {
             return (
-              <div key={idx}>
-                <p className="text-[13px] font-medium mb-2.5 text-[var(--color-slate-200)]">
-                  {field.question}
-                </p>
+              <div key={field.id}>
+                <p className="text-[13px] font-medium mb-2.5 text-[var(--color-slate-200)]">{field.question}</p>
                 <div className="flex flex-wrap gap-2">
-                  {field.options.map((opt) => {
-                    const selected = chipSelections[idx] === opt
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => setChipSelections((prev) =>
-                          prev[idx] === opt ? { ...prev, [idx]: '' } : { ...prev, [idx]: opt }
-                        )}
-                        className="min-h-9 rounded-xl px-3.5 text-[12px] font-semibold border transition-colors duration-150"
-                        style={{
-                          background: selected ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
-                          borderColor: selected ? 'var(--color-accent)' : 'var(--color-slate-700)',
-                          color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-200)',
-                        }}
-                      >
-                        {opt}
-                      </button>
-                    )
-                  })}
+                  {field.options.map((opt) => (
+                    <Chip
+                      key={opt}
+                      label={opt}
+                      selected={details[field.id] === opt}
+                      onClick={() =>
+                        setDetails((prev) => ({ ...prev, [field.id]: prev[field.id] === opt ? undefined : opt }))
+                      }
+                    />
+                  ))}
                 </div>
               </div>
             )
           }
 
-          if (field.type === 'attachment') {
-            return (
-              <div key={idx}>
-                <p className="text-[13px] font-medium mb-2.5 text-[var(--color-slate-200)]">
-                  {field.hint}
-                </p>
-                <input
-                  ref={idx === fields.findIndex((f) => f.type === 'attachment') ? fileInputRef : undefined}
-                  type="file"
-                  className="hidden"
-                  accept="image/*,video/*,.pdf,.doc,.docx"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    setAttachmentName(file?.name ?? null)
-                  }}
-                />
+          return (
+            <div key="attachment">
+              <p className="text-[13px] font-medium mb-2.5 text-[var(--color-slate-200)]">{field.hint}</p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                accept="image/*,video/*,.pdf,.doc,.docx"
+                onChange={(e) => setAttachmentName(e.target.files?.[0]?.name ?? null)}
+              />
+              <div
+                className="flex items-center gap-2.5 rounded-2xl px-4 py-3 border w-full transition-colors"
+                style={{
+                  background: attachmentName ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
+                  borderColor: attachmentName ? 'var(--color-accent-border)' : 'var(--color-slate-700)',
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-2.5 rounded-2xl px-4 py-3 border w-full text-left transition-colors"
-                  style={{
-                    background: attachmentName ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
-                    borderColor: attachmentName ? 'var(--color-accent-border)' : 'var(--color-slate-700)',
-                  }}
+                  className="flex items-center gap-2.5 flex-1 min-w-0 text-left"
                 >
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="flex-shrink-0">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="flex-shrink-0" aria-hidden="true">
                     <path d="M3 10V5a3 3 0 016 0v5.5a1.5 1.5 0 01-3 0V5" stroke="var(--color-slate-400)" strokeWidth="1.4" strokeLinecap="round"/>
                   </svg>
-                  <span className="text-[12px] font-medium" style={{ color: attachmentName ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}>
+                  <span
+                    className="text-[12px] font-medium truncate"
+                    style={{ color: attachmentName ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}
+                  >
                     {attachmentName ?? 'Tap to attach a file'}
                   </span>
-                  {attachmentName && (
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); setAttachmentName(null) }}
-                      className="ml-auto text-[11px]"
-                      style={{ color: 'var(--color-slate-600)' }}
-                    >
-                      Remove
-                    </button>
-                  )}
                 </button>
-              </div>
-            )
-          }
-
-          if (field.type === 'safety-check') {
-            return (
-              <div
-                key={idx}
-                className="rounded-2xl p-4 border"
-                style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-              >
-                <p className="text-[13px] font-semibold mb-3 text-[var(--color-slate-100)]">
-                  {field.question}
-                </p>
-                <div className="flex flex-col gap-2">
+                {attachmentName && (
                   <button
                     type="button"
-                    onClick={() => setSafetyAnswer('safe')}
-                    className="w-full min-h-10 rounded-xl text-[13px] font-semibold border transition-colors"
-                    style={{
-                      background: safetyAnswer === 'safe' ? 'var(--color-accent-soft)' : 'var(--color-slate-800)',
-                      borderColor: safetyAnswer === 'safe' ? 'var(--color-accent)' : 'var(--color-slate-700)',
-                      color: safetyAnswer === 'safe' ? 'var(--color-accent-text)' : 'var(--color-slate-200)',
-                    }}
+                    onClick={() => setAttachmentName(null)}
+                    className="text-[11px] flex-shrink-0"
+                    style={{ color: 'var(--color-slate-600)' }}
                   >
-                    {field.safeOption}
+                    Remove
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setSafetyAnswer('crisis')}
-                    className="w-full min-h-10 rounded-xl text-[13px] font-semibold border transition-colors"
-                    style={{
-                      background: 'var(--color-slate-800)',
-                      borderColor: 'var(--color-slate-700)',
-                      color: 'var(--color-slate-200)',
-                    }}
-                  >
-                    {field.crisisOption}
-                  </button>
-                </div>
+                )}
               </div>
-            )
-          }
-
-          return null
+            </div>
+          )
         })}
       </div>
 
-      {category.scopeNotice && (
-        <p className="text-[10px] leading-relaxed mb-4 text-[var(--color-slate-600)]">{category.scopeNotice}</p>
-      )}
+      <p className="text-[10px] leading-relaxed mb-4 text-[var(--color-slate-600)]">{scopeNotice}</p>
 
-      <AccentBtn
-        onClick={onNext}
-        disabled={categoryId === 'mental-health' && safetyAnswer !== 'safe'}
-        className="mt-auto"
-      >
-        {classification.urgentSafetyFlag ? 'Continue (not an emergency)' : 'Continue'}
+      <AccentBtn onClick={() => onNext(details, text)} className="mt-auto">
+        Continue
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="M3 8h10M9 4l4 4-4 4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
       </AccentBtn>
-
-      {categoryId === 'mental-health' && safetyAnswer !== 'safe' && (
-        <p className="text-center text-[11px] mt-2" style={{ color: 'var(--color-slate-600)' }}>
-          Please answer the safety question above to continue.
-        </p>
-      )}
+      <button
+        type="button"
+        onClick={onBack}
+        className="min-h-10 mt-2 text-[12px] font-medium text-[var(--color-slate-400)]"
+      >
+        Change what I picked
+      </button>
     </div>
   )
 }
@@ -1060,35 +889,27 @@ function TierPicker({
 // ─── Screen 3: Pricing ────────────────────────────────────────────────────────
 
 function PricingScreen({
-  category,
-  categoryId,
-  classification,
+  consult,
+  topicIds,
   tierId,
-  urgencyId,
   onTierChange,
-  onUrgencyChange,
   onNext,
 }: {
-  category: CategoryDefinition
-  categoryId: CategoryId
-  classification: ClassificationResult
+  consult: PetContext
+  topicIds: TopicId[]
   tierId: ExpertTierId
-  urgencyId: UrgencyId
   onTierChange: (tierId: ExpertTierId) => void
-  onUrgencyChange: (urgencyId: UrgencyId) => void
   onNext: () => void
 }) {
   const [agreed, setAgreed] = useState(false)
   const [showBreakdown, setShowBreakdown] = useState(false)
   const [showTierPicker, setShowTierPicker] = useState(false)
   const tier = tiers[tierId]
-  const total = chatTotalFor(tier, urgencyId)
-  const vatAmount = +(total - total / 1.2).toFixed(2)
-  const platformFee = +(total / 1.2 - expertPayoutFor(tier, urgencyId)).toFixed(2)
-  const recommendedId = recommendTierFor(categoryId, classification.gravity)
-  const urgencySuggestion = recommendUrgencyFor(categoryId, classification)
-  const showUrgency = priorityAvailable(categoryId, classification)
-  const eligible = eligibleTiersFor(categoryId)
+  const total = tier.price
+  // One line for everything that isn't the expert's payout: platform costs and VAT
+  const serviceFee = +(total - tier.expertPayout).toFixed(2)
+  const recommendedId = recommendTierFor(topicIds)
+  const eligible = eligibleTiersFor(topicIds)
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -1138,58 +959,6 @@ function PricingScreen({
         )}
       </div>
 
-      {/* Response speed */}
-      {showUrgency && (
-        <div className="mb-5" role="radiogroup" aria-label="Response speed">
-          <p className="text-[11px] font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--color-slate-400)' }}>
-            Response speed
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {(['standard', 'priority'] as UrgencyId[]).map((id) => {
-              const level = urgencyLevels[id]
-              const active = urgencyId === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onUrgencyChange(id)}
-                  className="rounded-2xl border p-3.5 text-left"
-                  style={{
-                    background: active ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
-                    borderColor: active ? 'var(--color-accent)' : 'var(--color-slate-700)',
-                  }}
-                >
-                  <span className="flex items-center justify-between">
-                    <span className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{level.name}</span>
-                    <span className="text-[12px] font-semibold" style={{ color: active ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}>
-                      {level.addOn > 0 ? `+£${level.addOn}` : 'Included'}
-                    </span>
-                  </span>
-                  <span className="block text-[10px] leading-snug mt-1.5" style={{ color: 'var(--color-slate-400)' }}>
-                    {id === 'standard' ? tier.responseTime : 'Front of the queue · reply within 2 min'}
-                  </span>
-                  {urgencySuggestion.id === id && id !== 'standard' && (
-                    <span className="block text-[10px] font-semibold mt-1.5" style={{ color: 'var(--color-accent-text)' }}>Recommended</span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-          {urgencySuggestion.id === 'priority' && urgencySuggestion.reason && (
-            <p className="text-[11px] leading-snug mt-2" style={{ color: 'var(--color-slate-400)' }}>
-              {urgencySuggestion.reason}. Priority is optional.
-            </p>
-          )}
-          {urgencyId === 'priority' && (
-            <p className="text-[11px] leading-snug mt-2" style={{ color: 'var(--color-slate-400)' }}>
-              {urgencyLevels.priority.promise}
-            </p>
-          )}
-        </div>
-      )}
-
       {/* Price card */}
       <div
         className="rounded-3xl p-6 mb-5 border"
@@ -1218,12 +987,6 @@ function PricingScreen({
             </svg>
           </div>
         </div>
-
-        {urgencyId === 'priority' && (
-          <p className="text-[11px] mb-3 leading-snug" style={{ color: 'var(--color-slate-400)' }}>
-            £{tier.price} consultation + £{urgencyLevels.priority.addOn} Priority
-          </p>
-        )}
 
         {/* Call upgrade note */}
         {tier.callPrice && (
@@ -1264,9 +1027,7 @@ function PricingScreen({
           <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
             {[
               { label: `Expert ${tier.name} (up to 30 min)`, value: `£${tier.expertPayout.toFixed(2)}` },
-              ...(urgencyId === 'priority' ? [{ label: 'Expert Priority bonus', value: `£${expertBonusFor(urgencyId).toFixed(2)}` }] : []),
-              { label: 'Platform fee',                        value: `£${platformFee.toFixed(2)}` },
-              { label: 'VAT (20%)',                           value: `£${vatAmount.toFixed(2)}` },
+              { label: 'Service fee (incl. VAT)',             value: `£${serviceFee.toFixed(2)}` },
             ].map((row) => (
               <div key={row.label} className="flex items-center justify-between">
                 <span className="text-[12px]" style={{ color: 'var(--color-slate-400)' }}>{row.label}</span>
@@ -1302,7 +1063,7 @@ function PricingScreen({
         </p>
         <div className="space-y-2.5">
           {[
-            category.includedExpert,
+            consult.includedExpert,
             'Secure, encrypted one-to-one chat session',
             'Written record of advice sent to your email',
             'Free follow-up within 24 hours if needed',
@@ -1383,11 +1144,11 @@ function PricingScreen({
 // ─── Screen 5: Matching ───────────────────────────────────────────────────────
 
 function MatchingScreen({
-  category,
+  consult,
   tierId,
   onNext,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
   onNext: () => void
 }) {
@@ -1395,7 +1156,7 @@ function MatchingScreen({
   const tierName = tiers[tierId].name
   const matchingSteps = [
     'Authorising payment securely',
-    `Searching ${tierName} ${category.matchingNoun}`,
+    `Searching ${tierName} ${consult.matchingNoun}`,
     'Checking availability',
     'Confirming your match',
   ]
@@ -1428,7 +1189,7 @@ function MatchingScreen({
         Finding your<br/>expert
       </h2>
       <p className="text-[14px] text-center leading-[1.6] mb-10 max-w-[240px]" style={{ color: 'var(--color-slate-400)' }}>
-        {category.matchingDescription}
+        {consult.matchingDescription}
       </p>
 
       {/* Step list — completed steps use accent; pending steps are structural */}
@@ -1487,23 +1248,21 @@ function MatchingScreen({
 // ─── Screen 6: Match confirmation ─────────────────────────────────────────────
 
 function MatchConfirmationScreen({
-  category,
+  consult,
   tierId,
-  urgencyId,
   onRematch,
   onStartChat,
   onScheduleCall,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
-  urgencyId: UrgencyId
   onRematch: () => void
   onStartChat: () => void
   onScheduleCall: () => void
 }) {
-  const expert = category.expert
+  const expert = consult.expert
   const tier = tiers[tierId]
-  const total = chatTotalFor(tier, urgencyId)
+  const total = tier.price
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -1543,7 +1302,7 @@ function MatchConfirmationScreen({
             <path d="M5.5 1L3 2.5v3c0 2.5 1.5 4 2.5 4s2.5-1.5 2.5-4v-3L5.5 1z" stroke="var(--color-slate-600)" strokeWidth="1"/>
           </svg>
           <span className="text-[10px]" style={{ color: 'var(--color-slate-400)' }}>
-            Matched as: <strong style={{ color: 'var(--color-slate-200)' }}>{tier.name}</strong>{urgencyId === 'priority' ? ' · Priority' : ''} · £{total}
+            Matched as: <strong style={{ color: 'var(--color-slate-200)' }}>{tier.name}</strong> · £{total}
           </span>
         </div>
 
@@ -1551,11 +1310,11 @@ function MatchConfirmationScreen({
           <p className="text-[10px] uppercase tracking-wide font-semibold mb-2 text-[var(--color-accent-text)]">
             Why this match
           </p>
-          <p className="text-[12px] leading-relaxed text-[var(--color-slate-200)]">{category.matchReason}</p>
+          <p className="text-[12px] leading-relaxed text-[var(--color-slate-200)]">{consult.matchReason}</p>
         </div>
 
         <div className="space-y-3">
-          {category.verificationItems.map((item) => (
+          {expert.verificationItems.map((item) => (
             <div key={item} className="flex items-center gap-2.5">
               <span className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 bg-[var(--color-accent-soft)]">
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -1632,19 +1391,19 @@ function MatchConfirmationScreen({
 // ─── Screen 7: Chat ───────────────────────────────────────────────────────────
 
 function ChatScreen({
-  category,
+  consult,
   tierId,
   onBookCall,
   onComplete,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
   onBookCall: () => void
   onComplete: () => void
 }) {
   const [input, setInput] = useState('')
   const messagesRef = useRef<HTMLDivElement>(null)
-  const expert = category.expert
+  const expert = consult.expert
   const [messages, setMessages] = useState<{ from: 'user' | 'expert'; text: string }[]>([
     {
       from: 'user',
@@ -1879,19 +1638,17 @@ function ChatScreen({
 // ─── Screen 8: Consultation complete ──────────────────────────────────────────
 
 function ConsultationCompleteScreen({
-  category,
+  consult,
   tierId,
-  urgencyId,
   onHistory,
   onHome,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
-  urgencyId: UrgencyId
   onHistory: () => void
   onHome: () => void
 }) {
-  const expert = category.expert
+  const expert = consult.expert
   const tier = tiers[tierId]
 
   return (
@@ -1924,7 +1681,7 @@ function ConsultationCompleteScreen({
         <p className="text-[10px] uppercase tracking-wide font-semibold mb-2 text-[var(--color-slate-400)]">
           Expert summary
         </p>
-        <p className="text-[12px] leading-[1.65] text-[var(--color-slate-200)]">{category.consultationSummary}</p>
+        <p className="text-[12px] leading-[1.65] text-[var(--color-slate-200)]">{consult.consultationSummary}</p>
       </div>
 
       <div className="rounded-2xl p-4 mb-4 bg-[var(--color-slate-900)]">
@@ -1932,7 +1689,7 @@ function ConsultationCompleteScreen({
           Recommended next steps
         </p>
         <div className="space-y-3">
-          {category.nextSteps.map((step, index) => (
+          {consult.nextSteps.map((step, index) => (
             <div key={step} className="flex items-start gap-3">
               <span className="w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
                 {index + 1}
@@ -1955,15 +1712,9 @@ function ConsultationCompleteScreen({
             <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>Consultation fee</span>
             <span className="text-[12px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>£{tier.price.toFixed(2)}</span>
           </div>
-          {urgencyId === 'priority' && (
-            <div className="flex items-center justify-between">
-              <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>Priority</span>
-              <span className="text-[12px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>£{urgencyLevels.priority.addOn.toFixed(2)}</span>
-            </div>
-          )}
           <div className="flex items-center justify-between">
             <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>Expert payout</span>
-            <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>£{expertPayoutFor(tier, urgencyId).toFixed(2)}</span>
+            <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>£{tier.expertPayout.toFixed(2)}</span>
           </div>
         </div>
       </div>
@@ -2004,27 +1755,25 @@ function ConsultationCompleteScreen({
 // ─── Screen 9: Consultation history ───────────────────────────────────────────
 
 function ConsultationHistoryScreen({
-  category,
+  consult,
   tierId,
-  urgencyId,
   complete,
   upcomingSlots,
   onOpen,
   onViewCall,
   onNewRequest,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
-  urgencyId: UrgencyId
   complete: boolean
   upcomingSlots: CallSlot[]
   onOpen: () => void
   onViewCall: (slotId: string) => void
   onNewRequest: () => void
 }) {
-  const expert = category.expert
+  const expert = consult.expert
   const tier = tiers[tierId]
-  const total = chatTotalFor(tier, urgencyId)
+  const total = tier.price
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -2072,7 +1821,7 @@ function ConsultationHistoryScreen({
         </span>
         <TierBadge tierId={tierId} size="md" />
         <span className="rounded-full px-3 py-1.5 text-[11px] font-medium bg-[var(--color-slate-800)] text-[var(--color-slate-400)]">
-          £{total} consultation{urgencyId === 'priority' ? ' · Priority' : ''}
+          £{total} consultation
         </span>
       </div>
 
@@ -2085,14 +1834,14 @@ function ConsultationHistoryScreen({
           <img src={expert.image} alt="" className="w-12 h-12 rounded-xl object-cover"/>
           <span className="min-w-0">
             <span className="block text-[14px] font-semibold truncate text-[var(--color-slate-100)]">{expert.name}</span>
-            <span className="block text-[11px] text-[var(--color-slate-400)]">{category.shortName}</span>
+            <span className="block text-[11px] text-[var(--color-slate-400)]">{consult.petLabel}</span>
           </span>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="ml-auto flex-shrink-0" aria-hidden="true">
             <path d="M6 4l4 4-4 4" stroke="var(--color-slate-400)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         </span>
         <span className="block text-[12px] leading-relaxed mb-4 text-[var(--color-slate-200)]">
-          {complete ? category.consultationSummary : `Your secure consultation with ${expert.firstName} is active.`}
+          {complete ? consult.consultationSummary : `Your secure consultation with ${expert.firstName} is active.`}
         </span>
         <span className="flex items-center justify-between pt-3 border-t border-[var(--color-slate-700)]">
           <span className="text-[10px] text-[var(--color-slate-600)]">Today · £{total.toFixed(2)}</span>
@@ -2116,12 +1865,10 @@ function ConsultationHistoryScreen({
 // ─── Call screens ─────────────────────────────────────────────────────────────
 
 function CallSlotsScreen({
-  category,
   tierId,
   fromChat,
   onSelect,
 }: {
-  category: CategoryDefinition
   tierId: ExpertTierId
   fromChat: boolean
   onSelect: (slot: CallSlot) => void
@@ -2232,13 +1979,13 @@ function CallSlotsScreen({
 }
 
 function CallConfirmScreen({
-  category,
+  consult,
   tierId,
   slot,
   fromChat,
   onNext,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
   slot: CallSlot
   fromChat: boolean
@@ -2263,10 +2010,10 @@ function CallConfirmScreen({
       {/* Booking summary */}
       <div className="rounded-3xl p-5 mb-4 border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
         <div className="flex items-center gap-3 mb-4 pb-4 border-b" style={{ borderColor: 'var(--color-slate-800)' }}>
-          <img src={category.expert.image} alt={category.expert.name} className="w-12 h-12 rounded-xl object-cover flex-shrink-0"/>
+          <img src={consult.expert.image} alt={consult.expert.name} className="w-12 h-12 rounded-xl object-cover flex-shrink-0"/>
           <div className="min-w-0">
-            <p className="text-[14px] font-semibold text-[var(--color-slate-100)] truncate">{category.expert.name}</p>
-            <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{category.expert.title}</p>
+            <p className="text-[14px] font-semibold text-[var(--color-slate-100)] truncate">{consult.expert.name}</p>
+            <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{consult.expert.title}</p>
           </div>
         </div>
         <div className="space-y-3">
@@ -2349,17 +2096,17 @@ function CallConfirmScreen({
 }
 
 function CallUpcomingScreen({
-  category,
+  consult,
   tierId,
   slot,
   onJoin,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
   slot: CallSlot
   onJoin: () => void
 }) {
-  const expert = category.expert
+  const expert = consult.expert
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -2457,15 +2204,15 @@ function CallUpcomingScreen({
 }
 
 function CallActiveScreen({
-  category,
+  consult,
   tierId,
   onComplete,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   tierId: ExpertTierId
   onComplete: () => void
 }) {
-  const expert = category.expert
+  const expert = consult.expert
   const [muted, setMuted] = useState(false)
   const [speakerOn, setSpeakerOn] = useState(true)
   const [elapsed, setElapsed] = useState(0)
@@ -2561,15 +2308,15 @@ function CallActiveScreen({
 }
 
 function CallCompleteScreen({
-  category,
+  consult,
   onHistory,
   onHome,
 }: {
-  category: CategoryDefinition
+  consult: PetContext
   onHistory: () => void
   onHome: () => void
 }) {
-  const expert = category.expert
+  const expert = consult.expert
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -2608,7 +2355,7 @@ function CallCompleteScreen({
           What's next
         </p>
         <div className="space-y-2.5">
-          {category.nextSteps.map((step) => (
+          {consult.nextSteps.map((step) => (
             <div key={step} className="flex items-start gap-2.5">
               <div className="w-4 h-4 rounded-full flex items-center justify-center mt-0.5 flex-shrink-0" style={{ background: 'var(--color-accent-soft)' }}>
                 <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
