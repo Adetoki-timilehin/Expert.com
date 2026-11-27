@@ -3,6 +3,16 @@ import { useNavigate } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
 import { tiers } from '../../data/tiers'
 import { EXPERT_KEYS, ensureExpertSeedVersion, loadJson, saveJson } from '../../data/expertDemo'
+import {
+  ANSWER_MIN_LENGTH,
+  COMMUNITY_QUESTIONS,
+  PET_CARDS,
+  SEEDED_ANSWERS,
+  petLine,
+  type CommunityQuestion,
+  type PetCard,
+  type PublishedAnswer,
+} from '../../data/expertContent'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -13,6 +23,8 @@ type ExpertScreen =
   | 'profile'
   | 'notifications'
   | 'open-requests'
+  | 'community'
+  | 'question'
   | 'consultation'
   | 'call-active'
 
@@ -22,8 +34,6 @@ type CallSlot = { clientName: string; topic: string; day: string; time: string; 
 type DummyRequest = {
   id: string
   tag: string
-  // Name, breed and age, shown on the offer card
-  pet: string
   query: string
   tier: string
   payout: number
@@ -46,16 +56,23 @@ type DummyCall = {
   payout: number
   // For ordering the list; hours from now
   startsInHours: number
+  // Set for calls booked from a request with a case brief
+  requestId?: string
   // Set for calls accepted from a request in this session
   justAccepted?: boolean
 }
 
-type ActivityTarget = { kind: 'chat'; id: string } | { kind: 'calls' } | { kind: 'profile' }
+type ActivityTarget =
+  | { kind: 'chat'; id: string }
+  | { kind: 'question'; id: string }
+  | { kind: 'calls' }
+  | { kind: 'community' }
+  | { kind: 'profile' }
 
 type Activity = {
   id: string
   group: 'Today' | 'Earlier'
-  icon: 'chat' | 'call' | 'payout'
+  icon: 'chat' | 'call' | 'payout' | 'helpful' | 'question'
   title: string
   detail: string
   when: string
@@ -115,12 +132,28 @@ const INITIAL_REQUESTS: DummyRequest[] = [
   {
     id: 'req-3',
     tag: "Dog · Vet's advice",
-    pet: 'Terrier · 11 years',
     query: "My 11-year-old terrier needs several teeth removed under general anaesthetic. The vet wants blood tests first and I'm worried about the anaesthetic at his age. Is it safe, and is there anything I should ask before agreeing?",
     tier: 'Senior Verified Professional',
     payout: 32,
     receivedAgo: '6 min ago',
     format: 'chat',
+  },
+  {
+    id: 'req-4',
+    tag: "Cat · Vet's advice",
+    query: "My 14-year-old cat Willow has lost weight over the last few months. Our vet has suggested blood tests, and possibly a urine test, to look for a cause. I'd like to talk through what the tests involve and what our options are before I agree.",
+    tier: 'Senior Verified Professional',
+    payout: SENIOR_CALL_PAYOUT,
+    receivedAgo: '9 min ago',
+    format: 'call',
+    call: {
+      clientName: 'Ruth P.',
+      topic: 'Talking through blood tests for an older cat',
+      day: 'Friday',
+      time: '10:00 AM',
+      duration: '30 min',
+      startsInHours: 144,
+    },
   },
 ]
 
@@ -129,7 +162,6 @@ const INITIAL_OPEN_REQUESTS: DummyRequest[] = [
   {
     id: 'req-2',
     tag: 'Cat · Behaviour',
-    pet: 'Kitten · 5 months',
     query: "My 5-month-old kitten keeps going to the toilet on the rug instead of her litter tray. We moved house two weeks ago and it's getting worse. I'm worried she'll never learn. How do I stop it?",
     tier: 'Verified Professional',
     payout: 17,
@@ -151,6 +183,15 @@ const ACTIVITY: Activity[] = [
     target: { kind: 'chat', id: 'req-1' },
   },
   {
+    id: 'n-question-cq-bramble-ears',
+    group: 'Today',
+    icon: 'question',
+    title: 'New question in your field',
+    detail: 'Spaniel keeps shaking her head and scratching one ear',
+    when: '40 min ago',
+    target: { kind: 'question', id: 'cq-bramble-ears' },
+  },
+  {
     id: 'n-call-1',
     group: 'Today',
     icon: 'call',
@@ -158,6 +199,15 @@ const ACTIVITY: Activity[] = [
     detail: 'Reactivity on walks · 45 min',
     when: '1 hr ago',
     target: { kind: 'calls' },
+  },
+  {
+    id: 'n-helpful-seeded',
+    group: 'Earlier',
+    icon: 'helpful',
+    title: 'Your answer was marked helpful by 12 owners',
+    detail: 'Can I give my dog my own painkillers?',
+    when: '2 days ago',
+    target: { kind: 'community' },
   },
   {
     id: 'n-payout-h-1',
@@ -275,6 +325,7 @@ const PDSA_NSAIDS = 'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/medi
 const PDSA_ARTHRITIS = 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/arthritis-in-dogs'
 const PDSA_DENTAL = 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/dental-disease-in-dogs'
 const RSPCA_LITTER = 'https://www.rspca.org.uk/adviceandwelfare/pets/cats/environment/litter'
+const PDSA_DIAGNOSIS = 'https://pdsa.org.uk/pet-help-and-advice/looking-after-your-pet/all-pets/how-do-vets-diagnose-pets'
 
 const SCENARIOS: Record<string, Scenario> = {
   // Already in progress when the expert logs in
@@ -309,7 +360,7 @@ const SCENARIOS: Record<string, Scenario> = {
         { label: 'Weight', value: 'About 32 kg', quote: '32kg' },
       ],
       gaps: [
-        { text: 'Whether he is on any medication or supplements' },
+        { text: 'Confirm Rufus is still on no medication or supplements (profile updated 5 months ago)' },
         { text: 'Whether he has seen a vet about this' },
         { text: 'Any previous limping or joint problems' },
         { text: 'Whether the leg is painful or warm when touched' },
@@ -335,7 +386,7 @@ const SCENARIOS: Record<string, Scenario> = {
     replies: [
       {
         text: "He hasn't taken anything, I held off. Would the vet be able to give him something for the pain? And is there anything I can do at home in the meantime?",
-        resolvedGaps: ['Whether he is on any medication or supplements'],
+        resolvedGaps: ['Confirm Rufus is still on no medication or supplements (profile updated 5 months ago)'],
         brief: {
           situation: [
             { label: 'Medication', value: 'None given', quote: "He hasn't taken anything" },
@@ -452,8 +503,8 @@ const SCENARIOS: Record<string, Scenario> = {
         { label: 'Asking', value: 'Whether it is safe, and what to ask the vet', quote: 'anything I should ask before agreeing' },
       ],
       gaps: [
-        { text: 'Any existing health conditions, such as heart, kidney or liver problems' },
-        { text: 'Any current medication' },
+        { text: "Confirm Alfie's heart tablets are still current (profile updated 1 week ago)" },
+        { text: 'Any other health conditions, such as kidney or liver problems' },
         { text: 'What the vet found at the dental examination' },
       ],
       rules: [
@@ -467,10 +518,7 @@ const SCENARIOS: Record<string, Scenario> = {
     replies: [
       {
         text: "He has a heart murmur that was picked up two years ago, and he's on tablets for it. The vet said the blood tests will check his kidneys and liver. I'm just scared of losing him.",
-        resolvedGaps: [
-          'Any existing health conditions, such as heart, kidney or liver problems',
-          'Any current medication',
-        ],
+        resolvedGaps: ["Confirm Alfie's heart tablets are still current (profile updated 1 week ago)"],
         brief: {
           situation: [
             { label: 'Existing condition', value: 'Heart murmur found two years ago, on tablets', quote: 'heart murmur' },
@@ -504,6 +552,69 @@ const SCENARIOS: Record<string, Scenario> = {
         },
       },
     ],
+  },
+
+  // A call request: the brief is read before and during the call, so there are no chat replies
+  'req-4': {
+    summary: '14-year-old cat with weight loss over a few months; vet suggests blood tests and the owner wants to understand them first',
+    historySnippet: 'Older cat losing weight; talking through blood tests',
+    chat: [
+      {
+        from: 'client',
+        text: "My 14-year-old cat Willow has lost weight over the last few months. Our vet has suggested blood tests, and possibly a urine test, to look for a cause. I'd like to talk through what the tests involve and what our options are before I agree.",
+      },
+      {
+        from: 'client',
+        text: "She went from about 4.2 kg to 3.6 kg. She's still eating, maybe even more than before. I'm nervous about putting her through a lot at her age, and I want to know what happens if the tests do find something.",
+      },
+    ],
+    brief: {
+      situation: [
+        { label: 'Pet', value: 'Cat, 14 years old', quote: '14-year-old cat' },
+        { label: 'Problem', value: 'Weight loss over a few months', quote: 'lost weight over the last few months' },
+        { label: 'Vet plan', value: 'Blood tests, possibly a urine test', quote: 'blood tests, and possibly a urine test' },
+        { label: 'Asking', value: 'What the tests involve and what the options are', quote: 'what the tests involve and what our options are' },
+        { label: 'Consent', value: 'Has not agreed to the tests yet', quote: 'before I agree' },
+        { label: 'Weight', value: 'About 4.2 kg down to 3.6 kg', quote: 'about 4.2 kg to 3.6 kg' },
+        { label: 'Eating', value: 'Still eating, possibly more than before', quote: 'maybe even more than before' },
+        { label: 'Worry', value: 'Putting her through a lot at her age', quote: 'putting her through a lot at her age' },
+        { label: 'Asking', value: 'What happens if the tests find something', quote: 'what happens if the tests do find something' },
+      ],
+      gaps: [
+        { text: 'Whether she is drinking or peeing more than usual' },
+        { text: 'Any vomiting, diarrhoea or change in behaviour' },
+        { text: 'Confirm she still has no conditions or medication (profile updated 3 weeks ago)' },
+        { text: 'Whether the vet has said which tests, and whether they are done in house or sent away' },
+      ],
+      rules: [
+        {
+          text: 'Weight loss in cats is usually a sign of a problem. Possible causes include worms, dental disease, an overactive thyroid (hyperthyroidism), stress, kidney disease, diabetes and other illnesses, which is why vets often suggest tests.',
+          source: 'PDSA — Weight loss in cats',
+          url: 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/symptoms/weight-loss-in-cats',
+        },
+        {
+          text: "Blood and urine samples help a vet confirm what's wrong or rule out some possible illnesses. Some tests can be run at the practice, while others are sent away, so results can take a little longer. Not every illness can be confirmed by tests.",
+          source: "PDSA — How do vets find out what's wrong with your pet?",
+          url: PDSA_DIAGNOSIS,
+        },
+        {
+          text: 'There is sometimes more than one way to treat a pet, and the vet should talk the owner through the risks and benefits of each option.',
+          source: "PDSA — How do vets find out what's wrong with your pet?",
+          url: PDSA_DIAGNOSIS,
+        },
+        {
+          text: "Kidney disease is common in cats, especially as they get older, and can be diagnosed with blood and urine tests. It can't be cured, but the earlier it is found the better, as it can be slowed down and its symptoms reduced.",
+          source: 'PDSA — Chronic kidney disease (CKD) in cats',
+          url: 'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/chronic-kidney-disease-in-cats',
+        },
+        {
+          text: 'An overactive thyroid (hyperthyroidism) is most common in middle-aged to older cats. Vets usually check for it with a blood test of thyroid hormone levels.',
+          source: 'PDSA — Hyperthyroidism in cats',
+          url: 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/hyperthyroidism-in-cats',
+        },
+      ],
+    },
+    replies: [],
   },
 }
 
@@ -551,6 +662,81 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex items-center justify-between gap-4">
       <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{label}</span>
       <span className="text-[11px] font-semibold text-right" style={{ color: 'var(--color-slate-200)' }}>{value}</span>
+    </div>
+  )
+}
+
+// ─── Pet card ─────────────────────────────────────────────────────────────────
+// The pet's profile as the client keeps it. Compact by default, so it can sit on every
+// brief; "Details" opens the rest. No photos on the expert side, so initials stand in.
+
+function listOrNone(items: string[] | undefined) {
+  return items && items.length > 0 ? items.join('; ') : 'None listed'
+}
+
+function PetCardView({ pet, defaultOpen = false }: { pet: PetCard; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
+  const hasProfile = pet.profileUpdatedAgo !== undefined
+  const details = [pet.sex === 'male' ? 'Male' : pet.sex === 'female' ? 'Female' : null, pet.age, pet.weightKg ? `${pet.weightKg} kg` : null]
+    .filter(Boolean)
+    .join(' · ')
+  const flags = hasProfile
+    ? [
+        pet.conditions?.length ? `${pet.conditions.length} ${pet.conditions.length === 1 ? 'condition' : 'conditions'}` : null,
+        pet.medications?.length ? `${pet.medications.length} ${pet.medications.length === 1 ? 'medication' : 'medications'}` : null,
+      ].filter(Boolean).join(' · ') || 'No conditions or medication listed'
+    : null
+  return (
+    <div className="rounded-2xl border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        disabled={!hasProfile}
+        className="w-full px-3 py-2.5 flex items-center gap-3 text-left"
+      >
+        <span
+          aria-hidden="true"
+          className="w-9 h-9 rounded-full flex items-center justify-center text-[12px] font-semibold flex-shrink-0"
+          style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+        >
+          {pet.name[0]}
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[12px] font-semibold truncate" style={{ color: 'var(--color-slate-100)' }}>
+            {pet.name} <span className="font-normal" style={{ color: 'var(--color-slate-400)' }}>· {pet.breed}</span>
+          </span>
+          <span className="block text-[10px] truncate" style={{ color: 'var(--color-slate-400)' }}>
+            {details}{flags ? ` · ${flags}` : ''}
+          </span>
+        </span>
+        {hasProfile && (
+          <span className="text-[10px] font-semibold flex-shrink-0" style={{ color: 'var(--color-accent-text)' }}>
+            {open ? 'Hide' : 'Details'}
+          </span>
+        )}
+      </button>
+      {open && hasProfile && (
+        <div className="px-3 pb-3 pt-1 space-y-1.5 border-t animate-fade-in" style={{ borderColor: 'var(--color-slate-700)' }}>
+          <div className="pt-2 space-y-1.5">
+            <PetRow label="Conditions" value={listOrNone(pet.conditions)} />
+            <PetRow label="Medication" value={listOrNone(pet.medications)} />
+            {pet.neutered !== undefined && <PetRow label="Neutered" value={pet.neutered ? 'Yes' : 'No'} />}
+            {pet.vaccinations && <PetRow label="Vaccinations" value={pet.vaccinations} />}
+            {pet.vetPractice && <PetRow label="Vet practice" value={pet.vetPractice} />}
+          </div>
+          <p className="text-[10px] pt-1" style={{ color: 'var(--color-slate-600)' }}>Profile updated {pet.profileUpdatedAgo}</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PetRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="w-24 flex-shrink-0 text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{label}</span>
+      <span className="flex-1 min-w-0 text-[11px] leading-snug" style={{ color: 'var(--color-slate-100)' }}>{value}</span>
     </div>
   )
 }
@@ -760,7 +946,7 @@ function RequestCard({
         <span className="text-[10px] flex-shrink-0 pt-1" style={{ color: 'var(--color-slate-600)' }}>{request.receivedAgo}</span>
       </div>
 
-      <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{request.pet}</p>
+      <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{petLine(PET_CARDS[request.id])}</p>
       <p className="text-[12px] leading-relaxed mt-1" style={{ color: 'var(--color-slate-400)' }}>{SCENARIOS[request.id].summary}</p>
 
       <button
@@ -773,12 +959,13 @@ function RequestCard({
         {expanded ? 'Hide request' : 'Read the full request'}
       </button>
       {expanded && (
-        <div className="mb-2 animate-fade-in">
+        <div className="mb-2 space-y-2 animate-fade-in">
+          <PetCardView pet={PET_CARDS[request.id]} defaultOpen />
           <p className="text-[12px] leading-[1.7] rounded-2xl p-3" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-200)' }}>
             {request.query}
           </p>
           {request.call && (
-            <div className="rounded-2xl p-3 mt-2 space-y-1.5 border" style={{ borderColor: 'var(--color-slate-700)' }}>
+            <div className="rounded-2xl p-3 space-y-1.5 border" style={{ borderColor: 'var(--color-slate-700)' }}>
               <Row label="Client" value={request.call.clientName} />
               <Row label="When" value={`${request.call.day} at ${request.call.time}`} />
               <Row label="Length" value={request.call.duration} />
@@ -982,6 +1169,15 @@ function ActivityIcon({ icon }: { icon: Activity['icon'] }) {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {icon === 'chat' && TAB_ICONS.chats}
         {icon === 'call' && TAB_ICONS.calls}
+        {icon === 'question' && (
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" />
+          </>
+        )}
+        {icon === 'helpful' && (
+          <path d="M7 10v10H4V10zM7 10l4-7a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7" />
+        )}
         {icon === 'payout' && (
           <>
             <circle cx="12" cy="12" r="9" />
@@ -994,7 +1190,19 @@ function ActivityIcon({ icon }: { icon: Activity['icon'] }) {
 }
 
 // A sub-header row at the top of Notifications, like a "Follow requests" row
-function PoolRow({ title, detail, count, onClick }: { title: string; detail: string; count: number; onClick: () => void }) {
+function PoolRow({
+  title,
+  detail,
+  count,
+  icon,
+  onClick,
+}: {
+  title: string
+  detail: string
+  count: number
+  icon: 'requests' | 'questions'
+  onClick: () => void
+}) {
   return (
     <button type="button" onClick={onClick} className="w-full min-h-14 py-3 flex items-center gap-3 text-left">
       <div
@@ -1002,8 +1210,17 @@ function PoolRow({ title, detail, count, onClick }: { title: string; detail: str
         style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M3 13h5l1.5 3h5L16 13h5" />
-          <path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z" />
+          {icon === 'requests' ? (
+            <>
+              <path d="M3 13h5l1.5 3h5L16 13h5" />
+              <path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z" />
+            </>
+          ) : (
+            <>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" />
+            </>
+          )}
         </svg>
       </div>
       <div className="flex-1 min-w-0">
@@ -1019,12 +1236,16 @@ function PoolRow({ title, detail, count, onClick }: { title: string; detail: str
 function NotificationsScreen({
   openCount,
   hiddenOpenCount,
+  questionCount,
   fresh,
   onOpenRequests,
+  onOpenQuestions,
   onSelect,
 }: {
   openCount: number
   hiddenOpenCount: number
+  questionCount: number
+  onOpenQuestions: () => void
   // Items that were unseen when the page opened; highlighted for this visit
   fresh: string[]
   onOpenRequests: () => void
@@ -1046,7 +1267,15 @@ function NotificationsScreen({
                 : 'None waiting right now'
           }
           count={openCount}
+          icon="requests"
           onClick={onOpenRequests}
+        />
+        <PoolRow
+          title="Questions in your field"
+          detail={questionCount > 0 ? `${questionCount} open ${questionCount === 1 ? 'question' : 'questions'} from pet owners in Community` : 'Your published answers'}
+          count={questionCount}
+          icon="questions"
+          onClick={onOpenQuestions}
         />
       </div>
 
@@ -1142,6 +1371,191 @@ function OpenRequestsScreen({
   )
 }
 
+// ─── CommunityScreen ──────────────────────────────────────────────────────────
+// Open owner questions in Tom's field, and the answers he has published.
+
+const SPECIES_LABEL: Record<PetCard['species'], string> = { dog: 'Dog', cat: 'Cat', rabbit: 'Rabbit' }
+
+function AnswerCard({ answer }: { answer: PublishedAnswer }) {
+  return (
+    <div className="rounded-3xl p-5 border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
+      <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{answer.questionTitle}</p>
+      <p className="text-[11px] leading-relaxed mt-2 line-clamp-4 whitespace-pre-line" style={{ color: 'var(--color-slate-400)' }}>{answer.text}</p>
+      <div className="flex items-center justify-between gap-3 pt-3 mt-3" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
+        <span className="text-[11px] font-semibold" style={{ color: 'var(--color-accent-text)' }}>Helpful · {answer.helpfulCount}</span>
+        <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>Published {answer.publishedAgo}</span>
+      </div>
+    </div>
+  )
+}
+
+function CommunityScreen({
+  openQuestions,
+  answers,
+  onOpen,
+}: {
+  openQuestions: CommunityQuestion[]
+  answers: PublishedAnswer[]
+  onOpen: (id: string) => void
+}) {
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 animate-fade-in">
+      <PageTitle note="Open questions from pet owners in Community. Answers are public, under your name.">
+        Questions in your field
+      </PageTitle>
+
+      <section className="mb-7">
+        <SectionHeader label={openQuestions.length > 0 ? `Open questions · ${openQuestions.length}` : 'Open questions'} />
+        {openQuestions.length === 0 ? (
+          <p className="text-[11px] leading-relaxed rounded-2xl p-4" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}>
+            You have answered every open question in your field. New ones appear in Notifications.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {openQuestions.map((q) => (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => onOpen(q.id)}
+                className="w-full rounded-3xl p-5 text-left border"
+                style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+              >
+                <div className="flex items-start justify-between gap-3 mb-2">
+                  <TagBadge label={SPECIES_LABEL[q.pet.species]} />
+                  <span className="text-[10px] flex-shrink-0 pt-1" style={{ color: 'var(--color-slate-600)' }}>{q.postedAgo}</span>
+                </div>
+                <p className="text-[13px] font-semibold leading-snug" style={{ color: 'var(--color-slate-100)' }}>{q.title}</p>
+                <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>{petLine(q.pet)}</p>
+                <p className="text-[10px] font-semibold mt-3" style={{ color: 'var(--color-accent-text)' }}>Answer ›</p>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <SectionHeader label="Your answers" />
+        <div className="space-y-3">
+          {answers.map((a) => (
+            <AnswerCard key={a.questionId} answer={a} />
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// ─── QuestionScreen ───────────────────────────────────────────────────────────
+// Modelled on the case brief: the question, the pet, sourced rules to insert, and a
+// blank box the expert writes in. Nothing is drafted for them.
+
+function QuestionScreen({
+  question,
+  published,
+  onPublish,
+  onDone,
+}: {
+  question: CommunityQuestion
+  published: PublishedAnswer | null
+  onPublish: (text: string) => void
+  onDone: () => void
+}) {
+  const [answer, setAnswer] = useState('')
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const length = answer.trim().length
+  const ready = length >= ANSWER_MIN_LENGTH
+
+  function insertRule(rule: BriefRule) {
+    setAnswer((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n` : '') + `${rule.text} (Source: ${rule.source})`)
+    setTimeout(() => inputRef.current?.focus(), 0)
+  }
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 animate-fade-in">
+      <div className="pt-2 pb-4">
+        <div className="flex items-center gap-2 mb-2">
+          <TagBadge label={SPECIES_LABEL[question.pet.species]} />
+          <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>{question.ownerFirstName} · {question.postedAgo}</span>
+        </div>
+        <h1 className="font-display text-[24px] leading-tight" style={{ color: 'var(--color-slate-100)' }}>{question.title}</h1>
+      </div>
+
+      <p className="text-[13px] leading-[1.7] rounded-2xl p-4 mb-3" style={{ background: 'var(--color-slate-900)', color: 'var(--color-slate-200)' }}>
+        {question.body}
+      </p>
+
+      <div className="mb-5">
+        <PetCardView pet={question.pet} />
+      </div>
+
+      {published ? (
+        <section aria-live="polite">
+          <BriefSectionTitle>Your answer</BriefSectionTitle>
+          <div className="rounded-3xl p-5 border mb-3" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-accent-border)' }}>
+            <p className="text-[12px] leading-relaxed whitespace-pre-line" style={{ color: 'var(--color-slate-100)' }}>{published.text}</p>
+            <div className="flex items-center justify-between gap-3 pt-3 mt-3" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
+              <span className="text-[11px] font-semibold" style={{ color: 'var(--color-accent-text)' }}>Helpful · {published.helpfulCount}</span>
+              <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>Published {published.publishedAgo}</span>
+            </div>
+          </div>
+          <p className="text-[11px] mb-5" style={{ color: 'var(--color-slate-400)' }}>Visible to pet owners in Community</p>
+          <button
+            type="button"
+            onClick={onDone}
+            className="w-full min-h-12 rounded-2xl text-white text-[13px] font-semibold"
+            style={{ background: 'var(--color-accent)' }}
+          >
+            Back to questions
+          </button>
+        </section>
+      ) : (
+        <>
+          <section className="mb-5">
+            <BriefSectionTitle>Relevant rules</BriefSectionTitle>
+            <div className="space-y-2">
+              {question.rules.map((rule) => (
+                <RuleCard key={rule.text} rule={rule} onInsert={insertRule} />
+              ))}
+            </div>
+            <p className="text-[10px] mt-1.5 leading-relaxed" style={{ color: 'var(--color-slate-600)' }}>
+              Check each rule against its source before relying on it. You are responsible for everything you publish.
+            </p>
+          </section>
+
+          <section>
+            <label htmlFor="community-answer" className="block">
+              <BriefSectionTitle>Your answer</BriefSectionTitle>
+            </label>
+            <textarea
+              id="community-answer"
+              ref={inputRef}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              rows={6}
+              placeholder={`Answer ${question.ownerFirstName}'s question in your own words…`}
+              aria-describedby="community-answer-hint"
+              className="w-full rounded-2xl px-4 py-3 outline-none text-[13px] leading-relaxed resize-none"
+              style={{ background: 'var(--color-ground-deep)', color: 'var(--color-slate-100)', border: '1px solid var(--color-slate-700)' }}
+            />
+            <p id="community-answer-hint" className="text-[10px] mt-1.5 mb-4" style={{ color: 'var(--color-slate-600)' }}>
+              {ready ? 'Published under your name in Community.' : `At least ${ANSWER_MIN_LENGTH} characters (${length} so far).`}
+            </p>
+            <button
+              type="button"
+              onClick={() => onPublish(answer.trim())}
+              disabled={!ready}
+              className="w-full min-h-12 rounded-2xl text-white text-[13px] font-semibold disabled:opacity-40"
+              style={{ background: 'var(--color-accent)' }}
+            >
+              Publish answer
+            </button>
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
 // ─── ChatsScreen ──────────────────────────────────────────────────────────────
 
 function ChatsScreen({ consultations, onOpen }: { consultations: Consultation[]; onOpen: (id: string) => void }) {
@@ -1187,16 +1601,54 @@ function BriefSectionTitle({ children }: { children: string }) {
   )
 }
 
+function RuleCard({ rule, onInsert }: { rule: BriefRule; onInsert?: (rule: BriefRule) => void }) {
+  return (
+    <div className="rounded-xl border px-3 py-2.5" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
+      <div className="flex items-start gap-2">
+        <p className="flex-1 text-[12px] leading-relaxed" style={{ color: 'var(--color-slate-100)' }}>{rule.text}</p>
+        {rule.isNew && <NewTag />}
+      </div>
+      <div className="flex items-center justify-between gap-3 mt-2">
+        <a
+          href={rule.url}
+          target="_blank"
+          rel="noreferrer"
+          className="text-[10px] underline truncate"
+          style={{ color: 'var(--color-slate-400)' }}
+        >
+          {rule.source}
+        </a>
+        {onInsert && (
+          <button
+            type="button"
+            onClick={() => onInsert(rule)}
+            className="flex-shrink-0 min-h-8 px-3 rounded-lg text-[10px] font-semibold"
+            style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
+          >
+            Insert
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Chats link facts to messages and let rules be inserted; a call's brief is read-only
+// and shows the client's booking messages instead
 function CaseBriefDrawer({
   brief,
+  pet,
+  bookingMessages,
   onClose,
   onShowFact,
   onInsertRule,
 }: {
   brief: CaseBrief
+  pet?: PetCard
+  bookingMessages?: ChatMessage[]
   onClose: () => void
-  onShowFact: (quote: string) => void
-  onInsertRule: (rule: BriefRule) => void
+  onShowFact?: (quote: string) => void
+  onInsertRule?: (rule: BriefRule) => void
 }) {
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-end animate-fade-in">
@@ -1226,24 +1678,55 @@ function CaseBriefDrawer({
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-5">
+          {pet && (
+            <section>
+              <BriefSectionTitle>Pet</BriefSectionTitle>
+              <PetCardView pet={pet} defaultOpen />
+            </section>
+          )}
+
+          {bookingMessages && (
+            <section>
+              <BriefSectionTitle>From the booking</BriefSectionTitle>
+              <div className="space-y-2">
+                {bookingMessages.map((msg) => (
+                  <p key={msg.text} className="rounded-xl px-3 py-2.5 text-[12px] leading-relaxed" style={{ background: 'var(--color-slate-900)', color: 'var(--color-slate-200)' }}>
+                    {msg.text}
+                  </p>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section>
             <BriefSectionTitle>Situation</BriefSectionTitle>
             <div className="rounded-xl border divide-y" style={{ borderColor: 'var(--color-slate-700)' }}>
-              {brief.situation.map((fact) => (
-                <button
-                  key={fact.label + fact.value}
-                  type="button"
-                  onClick={() => onShowFact(fact.quote)}
-                  className="w-full text-left px-3 py-2.5 flex items-start gap-3"
-                  style={{ borderColor: 'var(--color-slate-700)' }}
-                >
-                  <span className="w-24 flex-shrink-0 text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{fact.label}</span>
-                  <span className="flex-1 min-w-0 text-[12px] leading-snug" style={{ color: 'var(--color-slate-100)' }}>{fact.value}</span>
-                  {fact.isNew && <NewTag />}
-                </button>
-              ))}
+              {brief.situation.map((fact) => {
+                const content = (
+                  <>
+                    <span className="w-24 flex-shrink-0 text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{fact.label}</span>
+                    <span className="flex-1 min-w-0 text-[12px] leading-snug" style={{ color: 'var(--color-slate-100)' }}>{fact.value}</span>
+                    {fact.isNew && <NewTag />}
+                  </>
+                )
+                return onShowFact ? (
+                  <button
+                    key={fact.label + fact.value}
+                    type="button"
+                    onClick={() => onShowFact(fact.quote)}
+                    className="w-full text-left px-3 py-2.5 flex items-start gap-3"
+                    style={{ borderColor: 'var(--color-slate-700)' }}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div key={fact.label + fact.value} className="px-3 py-2.5 flex items-start gap-3" style={{ borderColor: 'var(--color-slate-700)' }}>
+                    {content}
+                  </div>
+                )
+              })}
             </div>
-            <p className="text-[10px] mt-1.5" style={{ color: 'var(--color-slate-600)' }}>Tap a fact to see where the client said it.</p>
+            {onShowFact && <p className="text-[10px] mt-1.5" style={{ color: 'var(--color-slate-600)' }}>Tap a fact to see where the client said it.</p>}
           </section>
 
           <section>
@@ -1263,31 +1746,7 @@ function CaseBriefDrawer({
             <BriefSectionTitle>Relevant rules</BriefSectionTitle>
             <div className="space-y-2">
               {brief.rules.map((rule) => (
-                <div key={rule.text} className="rounded-xl border px-3 py-2.5" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
-                  <div className="flex items-start gap-2">
-                    <p className="flex-1 text-[12px] leading-relaxed" style={{ color: 'var(--color-slate-100)' }}>{rule.text}</p>
-                    {rule.isNew && <NewTag />}
-                  </div>
-                  <div className="flex items-center justify-between gap-3 mt-2">
-                    <a
-                      href={rule.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[10px] underline truncate"
-                      style={{ color: 'var(--color-slate-400)' }}
-                    >
-                      {rule.source}
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => onInsertRule(rule)}
-                      className="flex-shrink-0 min-h-8 px-3 rounded-lg text-[10px] font-semibold"
-                      style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
-                    >
-                      Insert
-                    </button>
-                  </div>
-                </div>
+                <RuleCard key={rule.text} rule={rule} onInsert={onInsertRule} />
               ))}
             </div>
             <p className="text-[10px] mt-1.5 leading-relaxed" style={{ color: 'var(--color-slate-600)' }}>
@@ -1410,6 +1869,11 @@ function ConsultationScreen({
         </button>
       </div>
 
+      {/* Pet profile, on hand every time the chat is opened */}
+      <div className="flex-shrink-0 px-5 pt-3">
+        <PetCardView pet={PET_CARDS[consultation.id]} />
+      </div>
+
       {/* Messages */}
       <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-5 space-y-4">
         {messages.map((msg, i) => (
@@ -1480,6 +1944,7 @@ function ConsultationScreen({
       {briefOpen && (
         <CaseBriefDrawer
           brief={brief}
+          pet={PET_CARDS[consultation.id]}
           onClose={() => setBriefOpen(false)}
           onShowFact={showFact}
           onInsertRule={insertRule}
@@ -1532,9 +1997,11 @@ function ConsultationCompleteScreen({
 function CallsScreen({
   calls,
   onJoin,
+  onOpenBrief,
 }: {
   calls: DummyCall[]
   onJoin: (id: string) => void
+  onOpenBrief: (requestId: string) => void
 }) {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
@@ -1572,6 +2039,20 @@ function CallsScreen({
 
             {call.justAccepted && (
               <p className="text-[10px] font-semibold uppercase tracking-wide mb-3" style={{ color: 'var(--color-accent-text)' }}>Just accepted</p>
+            )}
+
+            {call.requestId && (
+              <div className="mb-3 space-y-2">
+                <PetCardView pet={PET_CARDS[call.requestId]} />
+                <button
+                  type="button"
+                  onClick={() => onOpenBrief(call.requestId!)}
+                  className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
+                  style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
+                >
+                  Read the case brief
+                </button>
+              </div>
             )}
 
             <div className="space-y-2 mb-4">
@@ -1615,9 +2096,11 @@ function CallsScreen({
 function CallActiveScreen({
   call,
   onEnd,
+  onOpenBrief,
 }: {
   call: DummyCall
   onEnd: () => void
+  onOpenBrief: (requestId: string) => void
 }) {
   const [elapsed, setElapsed] = useState(0)
 
@@ -1640,7 +2123,20 @@ function CallActiveScreen({
       <p className="font-display text-[36px] mb-1" style={{ color: 'var(--color-slate-100)' }}>
         {mins}:{secs}
       </p>
-      <p className="text-[10px] mb-10" style={{ color: 'var(--color-accent-text)' }}>Call in progress · Encrypted</p>
+      <p className={`text-[10px] ${call.requestId ? 'mb-4' : 'mb-10'}`} style={{ color: 'var(--color-accent-text)' }}>Call in progress · Encrypted</p>
+      {call.requestId && (
+        <div className="w-full mb-8 space-y-2 text-left">
+          <PetCardView pet={PET_CARDS[call.requestId]} />
+          <button
+            type="button"
+            onClick={() => onOpenBrief(call.requestId!)}
+            className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
+            style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
+          >
+            Case brief
+          </button>
+        </div>
+      )}
 
       <div className="flex items-center gap-6 mb-10">
         <button type="button" className="w-14 h-14 rounded-full flex items-center justify-center" style={{ background: 'var(--color-slate-800)' }} aria-label="Mute">
@@ -1903,6 +2399,11 @@ export default function ExpertDashboard() {
   const [activeCallId, setActiveCallId] = useState<string | null>(null)
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>(HISTORY_ITEMS)
   const [monthEarnings, setMonthEarnings] = useState(EXPERT.monthEarnings)
+  // Community answers published in the demo, newest first (saved)
+  const [answers, setAnswers] = useState<PublishedAnswer[]>(() => loadJson<PublishedAnswer[]>(EXPERT_KEYS.answers, []))
+  const [openQuestionId, setOpenQuestionId] = useState<string | null>(null)
+  // The request whose case brief is open over Calls or a call in progress
+  const [briefRequestId, setBriefRequestId] = useState<string | null>(null)
 
   useEffect(() => {
     localStorage.setItem(EXPERT_KEYS.available, String(available))
@@ -1916,19 +2417,33 @@ export default function ExpertDashboard() {
     saveJson(EXPERT_KEYS.seenNotifications, seenNotifications)
   }, [seenNotifications])
 
+  useEffect(() => {
+    saveJson(EXPERT_KEYS.answers, answers)
+  }, [answers])
+
   // Lower-tier bookings are only shown to experts who opted in
   const visibleOpenRequests = crossTier ? openRequests : openRequests.filter((r) => r.tier === EXPERT.tier)
   const hiddenCount = openRequests.length - visibleOpenRequests.length
   const unseenNotifications = ACTIVITY.some((a) => !seenNotifications.includes(a.id))
   const sortedCalls = activeCalls.slice().sort((a, b) => a.startsInHours - b.startsInHours)
+  const openQuestions = COMMUNITY_QUESTIONS.filter((q) => !answers.some((a) => a.questionId === q.id))
+  const allAnswers = [...answers, ...SEEDED_ANSWERS]
+  const openQuestion = COMMUNITY_QUESTIONS.find((q) => q.id === openQuestionId) ?? null
 
   const activeCall = activeCalls.find((c) => c.id === activeCallId) ?? null
 
   const showTabs = TAB_SCREENS.includes(screen)
 
+  // A call's brief closes when the expert moves on (joins, ends or leaves the call)
+  useEffect(() => {
+    setBriefRequestId(null)
+  }, [screen])
+
   function handleBack() {
     if (screen === 'notifications') { setScreen('home'); return }
     if (screen === 'open-requests') { setScreen('notifications'); return }
+    if (screen === 'community') { setScreen('notifications'); return }
+    if (screen === 'question') { setScreen('community'); return }
     if (screen === 'consultation') { setScreen(chatReturn); return }
     if (screen === 'call-active') { setScreen('calls'); return }
     navigate('/expert')
@@ -1967,7 +2482,23 @@ export default function ExpertDashboard() {
       else setScreen('chats')
       return
     }
+    if (target.kind === 'question') {
+      handleOpenQuestion(target.id)
+      return
+    }
     setScreen(target.kind)
+  }
+
+  function handleOpenQuestion(id: string) {
+    setOpenQuestionId(id)
+    setScreen('question')
+  }
+
+  function handlePublishAnswer(question: CommunityQuestion, text: string) {
+    setAnswers((prev) => [
+      { questionId: question.id, questionTitle: question.title, text, helpfulCount: 0, publishedAgo: 'just now' },
+      ...prev,
+    ])
   }
 
   // Accepting a chat opens it; accepting a call books it at the client's chosen time
@@ -1989,6 +2520,7 @@ export default function ExpertDashboard() {
           duration: slot.duration,
           payout: request.payout,
           startsInHours: slot.startsInHours,
+          requestId: request.id,
           justAccepted: true,
         },
       ])
@@ -2088,8 +2620,10 @@ export default function ExpertDashboard() {
           <NotificationsScreen
             openCount={visibleOpenRequests.length}
             hiddenOpenCount={hiddenCount}
+            questionCount={openQuestions.length}
             fresh={freshNotifications}
             onOpenRequests={() => setScreen('open-requests')}
+            onOpenQuestions={() => setScreen('community')}
             onSelect={handleSelectActivity}
           />
         )}
@@ -2100,6 +2634,20 @@ export default function ExpertDashboard() {
             hiddenCount={hiddenCount}
             onTake={(req) => handleAcceptRequest(req, 'open-requests')}
             onGoProfile={() => setScreen('profile')}
+          />
+        )}
+
+        {screen === 'community' && (
+          <CommunityScreen openQuestions={openQuestions} answers={allAnswers} onOpen={handleOpenQuestion} />
+        )}
+
+        {screen === 'question' && openQuestion && (
+          <QuestionScreen
+            key={openQuestion.id}
+            question={openQuestion}
+            published={answers.find((a) => a.questionId === openQuestion.id) ?? null}
+            onPublish={(text) => handlePublishAnswer(openQuestion, text)}
+            onDone={() => setScreen('community')}
           />
         )}
 
@@ -2129,6 +2677,7 @@ export default function ExpertDashboard() {
           <CallsScreen
             calls={sortedCalls}
             onJoin={handleJoinCall}
+            onOpenBrief={setBriefRequestId}
           />
         )}
 
@@ -2136,6 +2685,16 @@ export default function ExpertDashboard() {
           <CallActiveScreen
             call={activeCall}
             onEnd={handleEndCall}
+            onOpenBrief={setBriefRequestId}
+          />
+        )}
+
+        {(screen === 'calls' || screen === 'call-active') && briefRequestId && (
+          <CaseBriefDrawer
+            brief={SCENARIOS[briefRequestId].brief}
+            pet={PET_CARDS[briefRequestId]}
+            bookingMessages={SCENARIOS[briefRequestId].chat}
+            onClose={() => setBriefRequestId(null)}
           />
         )}
 
