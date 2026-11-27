@@ -13,6 +13,8 @@ export type TierDefinition = {
   price: number
   callPrice?: number
   expertPayout: number
+  // Expert's share of a call, at the same ~70% as chats. Shown only in the expert demo.
+  callPayout?: number
   description: string
   details: string[]
   suitableFor: string
@@ -66,6 +68,7 @@ export const tiers: Record<ExpertTierId, TierDefinition> = {
     price: 25,
     callPrice: 55,
     expertPayout: 17,
+    callPayout: 38,
     description: 'Holds external professional qualifications or significant industry experience, reviewed and verified by Peasy. Not an Academy graduate.',
     details: [
       'Identity verified',
@@ -87,6 +90,7 @@ export const tiers: Record<ExpertTierId, TierDefinition> = {
     price: 45,
     callPrice: 90,
     expertPayout: 32,
+    callPayout: 63,
     description: 'Top tier. Advanced experience, a strong quality track record, and a minimum consultation history requirement.',
     details: [
       'Advanced experience in complex cases',

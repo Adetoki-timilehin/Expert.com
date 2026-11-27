@@ -1,26 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
+import { tiers } from '../../data/tiers'
+import { EXPERT_KEYS, ensureExpertSeedVersion, loadJson, saveJson } from '../../data/expertDemo'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 type ExpertScreen =
   | 'home'
-  | 'requests'
-  | 'request-detail'
-  | 'consultation'
+  | 'chats'
   | 'calls'
-  | 'call-active'
   | 'profile'
+  | 'notifications'
+  | 'open-requests'
+  | 'consultation'
+  | 'call-active'
+
+// The slot the client picked when booking a call
+type CallSlot = { clientName: string; topic: string; day: string; time: string; duration: string; startsInHours: number }
 
 type DummyRequest = {
   id: string
   tag: string
+  // Name, breed and age, shown on the offer card
+  pet: string
   query: string
   tier: string
   payout: number
   receivedAgo: string
-  waitingMinutes: number
+  format: 'chat' | 'call'
+  call?: CallSlot
+  // Not picked up by the expert it was first offered to, so it is in the wider pool
+  open?: boolean
 }
 
 type DummyCall = {
@@ -33,6 +44,22 @@ type DummyCall = {
   time: string
   duration: string
   payout: number
+  // For ordering the list; hours from now
+  startsInHours: number
+  // Set for calls accepted from a request in this session
+  justAccepted?: boolean
+}
+
+type ActivityTarget = { kind: 'chat'; id: string } | { kind: 'calls' } | { kind: 'profile' }
+
+type Activity = {
+  id: string
+  group: 'Today' | 'Earlier'
+  icon: 'chat' | 'call' | 'payout'
+  title: string
+  detail: string
+  when: string
+  target: ActivityTarget
 }
 
 type HistoryItem = {
@@ -81,24 +108,65 @@ const EXPERT = {
   totalEarnings: 3841.00,
 }
 
+const SENIOR_CALL_PAYOUT = tiers['senior-verified-professional'].callPayout ?? 0
+
+// Offered to Tom on Home. Declining passes a request to the next expert (not modelled here).
 const INITIAL_REQUESTS: DummyRequest[] = [
+  {
+    id: 'req-3',
+    tag: "Dog · Vet's advice",
+    pet: 'Terrier · 11 years',
+    query: "My 11-year-old terrier needs several teeth removed under general anaesthetic. The vet wants blood tests first and I'm worried about the anaesthetic at his age. Is it safe, and is there anything I should ask before agreeing?",
+    tier: 'Senior Verified Professional',
+    payout: 32,
+    receivedAgo: '6 min ago',
+    format: 'chat',
+  },
+]
+
+// The wider pool: requests no expert has picked up yet, including ones booked below Tom's tier
+const INITIAL_OPEN_REQUESTS: DummyRequest[] = [
   {
     id: 'req-2',
     tag: 'Cat · Behaviour',
+    pet: 'Kitten · 5 months',
     query: "My 5-month-old kitten keeps going to the toilet on the rug instead of her litter tray. We moved house two weeks ago and it's getting worse. I'm worried she'll never learn. How do I stop it?",
     tier: 'Verified Professional',
     payout: 17,
     receivedAgo: '14 min ago',
-    waitingMinutes: 14,
+    format: 'chat',
+    open: true,
+  },
+]
+
+// Seen state is saved by id, so adding an item later shows the dot again
+const ACTIVITY: Activity[] = [
+  {
+    id: 'n-reply-req-1',
+    group: 'Today',
+    icon: 'chat',
+    title: 'The Labrador owner replied',
+    detail: 'They are waiting for your next message.',
+    when: '4 min ago',
+    target: { kind: 'chat', id: 'req-1' },
   },
   {
-    id: 'req-3',
-    tag: "Dog · Vet's advice",
-    query: "My 11-year-old terrier needs several teeth removed under general anaesthetic. The vet wants blood tests first and I'm worried about the anaesthetic at his age. Is it safe, and is there anything I should ask before agreeing?",
-    tier: 'Senior Verified Professional',
-    payout: 32,
-    receivedAgo: '21 min ago',
-    waitingMinutes: 21,
+    id: 'n-call-1',
+    group: 'Today',
+    icon: 'call',
+    title: 'Call with Emma R. tomorrow at 2:30 PM',
+    detail: 'Reactivity on walks · 45 min',
+    when: '1 hr ago',
+    target: { kind: 'calls' },
+  },
+  {
+    id: 'n-payout-h-1',
+    group: 'Earlier',
+    icon: 'payout',
+    title: 'Payout of £32.00 sent',
+    detail: 'Pulling on the lead and barking at other dogs',
+    when: '3 days ago',
+    target: { kind: 'profile' },
   },
 ]
 
@@ -112,7 +180,8 @@ const DUMMY_CALLS: DummyCall[] = [
     day: 'Tomorrow',
     time: '2:30 PM',
     duration: '45 min',
-    payout: 90,
+    payout: SENIOR_CALL_PAYOUT,
+    startsInHours: 28,
   },
   {
     id: 'call-2',
@@ -123,7 +192,8 @@ const DUMMY_CALLS: DummyCall[] = [
     day: 'Thursday',
     time: '11:00 AM',
     duration: '30 min',
-    payout: 90,
+    payout: SENIOR_CALL_PAYOUT,
+    startsInHours: 120,
   },
 ]
 
@@ -485,18 +555,55 @@ function Row({ label, value }: { label: string; value: string }) {
   )
 }
 
+function Switch({ checked, label, onChange }: { checked: boolean; label: string; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className="w-12 h-7 rounded-full p-1 transition-colors flex-shrink-0"
+      style={{ background: checked ? 'var(--color-accent)' : 'var(--color-slate-700)' }}
+    >
+      <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
+    </button>
+  )
+}
+
+function Chevron() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="flex-shrink-0" aria-hidden="true">
+      <path d="M6 4l4 4-4 4" stroke="var(--color-slate-400)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function PageTitle({ children, note }: { children: string; note?: string }) {
+  return (
+    <div className="pt-2 pb-5">
+      <h1 className="font-display text-[28px]" style={{ color: 'var(--color-slate-100)' }}>{children}</h1>
+      {note && <p className="text-[11px] mt-1 leading-relaxed" style={{ color: 'var(--color-slate-400)' }}>{note}</p>}
+    </div>
+  )
+}
+
+function SectionHeader({ label, note }: { label: string; note?: string }) {
+  return (
+    <div className="mb-3">
+      <p className="text-[10px] uppercase tracking-wide font-semibold" style={{ color: 'var(--color-accent-text)' }}>{label}</p>
+      {note && <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>{note}</p>}
+    </div>
+  )
+}
+
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
 
-const TAB_SCREENS: ExpertScreen[] = ['home', 'requests', 'calls', 'profile']
+const TAB_SCREENS: ExpertScreen[] = ['home', 'chats', 'calls', 'profile']
 
 const TAB_ICONS: Record<string, React.ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
-  requests: (
-    <>
-      <path d="M3 13h5l1.5 3h5L16 13h5" />
-      <path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z" />
-    </>
-  ),
+  chats: <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z" />,
   calls: (
     <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z" />
   ),
@@ -516,16 +623,16 @@ const TAB_ICONS: Record<string, React.ReactNode> = {
 
 function WorkspaceTabs({
   current,
-  pendingCount,
+  unreadChats,
   onSelect,
 }: {
   current: ExpertScreen
-  pendingCount: number
+  unreadChats: number
   onSelect: (s: ExpertScreen) => void
 }) {
   const tabs: { id: ExpertScreen; label: string }[] = [
     { id: 'home', label: 'Home' },
-    { id: 'requests', label: 'Requests' },
+    { id: 'chats', label: 'Chats' },
     { id: 'calls', label: 'Calls' },
     { id: 'profile', label: 'Profile' },
   ]
@@ -565,10 +672,10 @@ function WorkspaceTabs({
               >
                 {TAB_ICONS[tab.id]}
               </svg>
-              {tab.id === 'requests' && pendingCount > 0 && (
+              {tab.id === 'chats' && unreadChats > 0 && (
                 <span
                   role="img"
-                  aria-label={`${pendingCount} pending requests`}
+                  aria-label={`${unreadChats} unread ${unreadChats === 1 ? 'chat' : 'chats'}`}
                   className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full border"
                   style={{ background: 'var(--color-accent)', borderColor: 'var(--color-slate-900)' }}
                 />
@@ -618,359 +725,443 @@ function ActiveConsultationCard({ consultation, onOpen }: { consultation: Consul
   )
 }
 
+// ─── RequestCard ──────────────────────────────────────────────────────────────
+// One card for offers on Home and for the open pool. No countdown: the real build
+// will time offers out and pass them on, which the demo leaves to the notes.
+
+function RequestCard({
+  request,
+  acceptLabel,
+  onAccept,
+  onDecline,
+}: {
+  request: DummyRequest
+  acceptLabel: string
+  onAccept: () => void
+  onDecline?: () => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const format = request.format === 'call' && request.call ? `Call · ${request.call.day} ${request.call.time}` : 'Chat'
+  return (
+    <article
+      className="rounded-3xl p-5 border"
+      style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+    >
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <TagBadge label={request.tag} />
+          <span
+            className="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold"
+            style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-200)' }}
+          >
+            {format}
+          </span>
+        </div>
+        <span className="text-[10px] flex-shrink-0 pt-1" style={{ color: 'var(--color-slate-600)' }}>{request.receivedAgo}</span>
+      </div>
+
+      <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{request.pet}</p>
+      <p className="text-[12px] leading-relaxed mt-1" style={{ color: 'var(--color-slate-400)' }}>{SCENARIOS[request.id].summary}</p>
+
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="min-h-9 -ml-1 px-1 mt-1 text-[11px] font-semibold"
+        style={{ color: 'var(--color-accent-text)' }}
+      >
+        {expanded ? 'Hide request' : 'Read the full request'}
+      </button>
+      {expanded && (
+        <div className="mb-2 animate-fade-in">
+          <p className="text-[12px] leading-[1.7] rounded-2xl p-3" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-200)' }}>
+            {request.query}
+          </p>
+          {request.call && (
+            <div className="rounded-2xl p-3 mt-2 space-y-1.5 border" style={{ borderColor: 'var(--color-slate-700)' }}>
+              <Row label="Client" value={request.call.clientName} />
+              <Row label="When" value={`${request.call.day} at ${request.call.time}`} />
+              <Row label="Length" value={request.call.duration} />
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3 pt-3 mt-1" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
+        <span className="text-[10px] leading-snug" style={{ color: 'var(--color-slate-400)' }}>
+          {request.tier === EXPERT.tier ? request.tier : `Booked as ${request.tier} · payout follows the tier booked`}
+        </span>
+        <span className="text-[13px] font-bold flex-shrink-0" style={{ color: 'var(--color-accent-text)' }}>£{request.payout.toFixed(2)}</span>
+      </div>
+
+      <div className="flex gap-2 mt-4">
+        {onDecline && (
+          <button
+            type="button"
+            onClick={onDecline}
+            className="flex-1 min-h-11 rounded-2xl border text-[12px] font-semibold"
+            style={{ borderColor: 'var(--color-slate-700)', color: 'var(--color-slate-400)' }}
+          >
+            Decline
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onAccept}
+          className="flex-1 min-h-11 rounded-2xl text-white text-[12px] font-semibold"
+          style={{ background: 'var(--color-accent)' }}
+        >
+          {acceptLabel}
+        </button>
+      </div>
+    </article>
+  )
+}
+
+function acceptLabelFor(request: DummyRequest) {
+  return request.format === 'call' ? 'Accept call' : 'Accept chat'
+}
+
 // ─── HomeScreen ───────────────────────────────────────────────────────────────
+
+function BellButton({ unseen, onClick }: { unseen: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={unseen ? 'Notifications, new activity' : 'Notifications'}
+      className="relative w-11 h-11 rounded-full border flex items-center justify-center flex-shrink-0"
+      style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9z" />
+        <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+      </svg>
+      {unseen && (
+        <span
+          aria-hidden="true"
+          className="absolute top-2 right-2.5 w-2.5 h-2.5 rounded-full border-2"
+          style={{ background: 'var(--color-accent)', borderColor: 'var(--color-slate-900)' }}
+        />
+      )}
+    </button>
+  )
+}
+
+// A compact link row for Home's "in progress" summaries
+function SummaryRow({ label, value, detail, onClick }: { label: string; value: string; detail?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full rounded-2xl px-4 py-3 text-left border flex items-center gap-3"
+      style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+    >
+      <div className="flex-1 min-w-0">
+        <p className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-slate-400)' }}>{label}</p>
+        <p className="text-[13px] font-semibold mt-0.5 truncate" style={{ color: 'var(--color-slate-100)' }}>{value}</p>
+        {detail && <p className="text-[11px] truncate" style={{ color: 'var(--color-slate-400)' }}>{detail}</p>}
+      </div>
+      <Chevron />
+    </button>
+  )
+}
 
 function HomeScreen({
   available,
-  crossTier,
-  hiddenCount,
-  pendingRequests,
+  offers,
   consultations,
-  monthEarnings,
+  nextCall,
+  unseenNotifications,
   onAvailabilityChange,
-  onCrossTierChange,
-  onGoRequests,
-  onOpenConsultation,
+  onAccept,
+  onDecline,
+  onOpenNotifications,
+  onGoChats,
   onGoCalls,
-  onGoProfile,
 }: {
   available: boolean
-  crossTier: boolean
-  hiddenCount: number
-  pendingRequests: DummyRequest[]
+  offers: DummyRequest[]
   consultations: Consultation[]
-  monthEarnings: number
+  nextCall: DummyCall | null
+  unseenNotifications: boolean
   onAvailabilityChange: (v: boolean) => void
-  onCrossTierChange: (v: boolean) => void
-  onGoRequests: () => void
-  onOpenConsultation: (id: string) => void
+  onAccept: (request: DummyRequest) => void
+  onDecline: (id: string) => void
+  onOpenNotifications: () => void
+  onGoChats: () => void
   onGoCalls: () => void
-  onGoProfile: () => void
 }) {
+  const waitingCount = consultations.filter((c) => c.messages[c.messages.length - 1].from === 'client').length
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
-      <div className="pt-2 pb-5">
-        <p className="text-[11px] uppercase tracking-wide" style={{ color: 'var(--color-slate-400)' }}>Good morning</p>
-        <h1 className="font-display text-[30px]" style={{ color: 'var(--color-slate-100)' }}>{EXPERT.name}</h1>
+      <div className="pt-2 pb-5 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] uppercase tracking-wide" style={{ color: 'var(--color-slate-400)' }}>Good morning</p>
+          <h1 className="font-display text-[30px]" style={{ color: 'var(--color-slate-100)' }}>{EXPERT.name}</h1>
+        </div>
+        <BellButton unseen={unseenNotifications} onClick={onOpenNotifications} />
       </div>
 
       {/* Availability */}
       <div
-        className="rounded-3xl p-5 mb-4 flex items-center justify-between border"
+        className="rounded-3xl px-5 py-4 mb-5 flex items-center justify-between gap-4 border"
         style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
       >
-        <div>
+        <div className="min-w-0">
           <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>Available for requests</p>
           <p className="text-[10px] mt-1" style={{ color: 'var(--color-slate-400)' }}>
             {available ? 'Clients can be matched with you' : 'New matching is paused'}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={available}
-          onClick={() => onAvailabilityChange(!available)}
-          className="w-12 h-7 rounded-full p-1 transition-colors"
-          style={{ background: available ? 'var(--color-accent)' : 'var(--color-slate-700)' }}
-        >
-          <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${available ? 'translate-x-5' : 'translate-x-0'}`} />
-        </button>
+        <Switch checked={available} label="Available for requests" onChange={onAvailabilityChange} />
       </div>
 
-      {/* Cross-tier requests (opt-in) */}
-      <div
-        className="rounded-3xl p-5 mb-4 flex items-center justify-between gap-4 border"
-        style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-      >
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>Also offer me lower-tier requests</p>
-          <p className="text-[10px] mt-1 leading-relaxed" style={{ color: 'var(--color-slate-400)' }}>
-            {crossTier
-              ? 'You may be offered requests booked below your tier. Payout follows the tier booked.'
-              : hiddenCount > 0
-                ? `Off. ${hiddenCount} lower-tier ${hiddenCount === 1 ? 'request is' : 'requests are'} hidden. Payout follows the tier booked.`
-                : 'Off. You only see requests booked at your tier.'}
+      {/* New requests */}
+      <section className="mb-6">
+        <SectionHeader label={offers.length > 0 && available ? `New requests · ${offers.length}` : 'New requests'} />
+        {!available ? (
+          <p className="text-[11px] leading-relaxed rounded-2xl p-4" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}>
+            You are unavailable, so no new requests are offered to you. Turn availability on to receive them.
           </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={crossTier}
-          aria-label="Also offer me lower-tier requests"
-          onClick={() => onCrossTierChange(!crossTier)}
-          className="w-12 h-7 rounded-full p-1 transition-colors flex-shrink-0"
-          style={{ background: crossTier ? 'var(--color-accent)' : 'var(--color-slate-700)' }}
-        >
-          <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${crossTier ? 'translate-x-5' : 'translate-x-0'}`} />
-        </button>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-3 mb-4">
-        <button
-          type="button"
-          onClick={onGoProfile}
-          className="rounded-2xl p-3 text-left border"
-          style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-        >
-          <span className="block text-[9px] uppercase tracking-wide" style={{ color: 'var(--color-slate-400)' }}>Rating</span>
-          <span className="block font-display text-[22px] mt-1" style={{ color: 'var(--color-slate-100)' }}>{EXPERT.rating}</span>
-          <Stars rating={5} size={8} />
-        </button>
-        <button
-          type="button"
-          onClick={onGoProfile}
-          className="rounded-2xl p-3 text-left border"
-          style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-        >
-          <span className="block text-[9px] uppercase tracking-wide" style={{ color: 'var(--color-slate-400)' }}>Sessions</span>
-          <span className="block font-display text-[22px] mt-1" style={{ color: 'var(--color-slate-100)' }}>{EXPERT.consultations}</span>
-          <span className="block text-[9px]" style={{ color: 'var(--color-accent-text)' }}>Total</span>
-        </button>
-        <button
-          type="button"
-          onClick={onGoProfile}
-          className="rounded-2xl p-3 text-left border"
-          style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-        >
-          <span className="block text-[9px] uppercase tracking-wide" style={{ color: 'var(--color-slate-400)' }}>This month</span>
-          <span className="block font-display text-[22px] mt-1" style={{ color: 'var(--color-slate-100)' }}>£{monthEarnings.toFixed(0)}</span>
-          <span className="block text-[9px]" style={{ color: 'var(--color-accent-text)' }}>Earnings</span>
-        </button>
-      </div>
-
-      {/* Active consultations */}
-      {consultations.length > 0 && (
-        <section className="mb-5">
-          <SectionHeader label={`${consultations.length} active ${consultations.length === 1 ? 'consultation' : 'consultations'}`} />
-          <div className="space-y-2">
-            {consultations.map((c) => (
-              <ActiveConsultationCard key={c.id} consultation={c} onOpen={() => onOpenConsultation(c.id)} />
+        ) : offers.length === 0 ? (
+          <p className="text-[11px] leading-relaxed rounded-2xl p-4" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}>
+            No new requests right now. Requests matched to you appear here.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {offers.map((req) => (
+              <RequestCard
+                key={req.id}
+                request={req}
+                acceptLabel={acceptLabelFor(req)}
+                onAccept={() => onAccept(req)}
+                onDecline={() => onDecline(req.id)}
+              />
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
-      {/* Pending requests preview */}
-      {pendingRequests.length > 0 && (
+      {/* In progress */}
+      {(consultations.length > 0 || nextCall) && (
         <section className="mb-5">
-          <SectionHeader label={`${pendingRequests.length} pending ${pendingRequests.length === 1 ? 'request' : 'requests'}`} />
-          <button
-            type="button"
-            onClick={onGoRequests}
-            className="w-full rounded-3xl p-5 text-left border"
-            style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-          >
-          <p className="text-[13px] font-semibold mb-1" style={{ color: 'var(--color-slate-100)' }}>
-            {pendingRequests[0].tag}
-          </p>
-          <p className="text-[11px] leading-relaxed line-clamp-2" style={{ color: 'var(--color-slate-400)' }}>
-            {pendingRequests[0].query}
-          </p>
-          <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
-            <span className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>Payout</span>
-            <span className="text-[13px] font-bold" style={{ color: 'var(--color-accent-text)' }}>£{pendingRequests[0].payout.toFixed(2)}</span>
+          <SectionHeader label="In progress" />
+          <div className="space-y-2">
+            {consultations.length > 0 && (
+              <SummaryRow
+                label="Chats"
+                value={`${consultations.length} active ${consultations.length === 1 ? 'chat' : 'chats'}`}
+                detail={waitingCount > 0 ? `${waitingCount} waiting for your reply` : 'Waiting for clients'}
+                onClick={onGoChats}
+              />
+            )}
+            {nextCall && (
+              <SummaryRow
+                label="Next call"
+                value={`${nextCall.day} at ${nextCall.time}`}
+                detail={`${nextCall.clientName} · ${nextCall.topic}`}
+                onClick={onGoCalls}
+              />
+            )}
           </div>
-        </button>
         </section>
       )}
-
-      {/* Next call */}
-      <button
-        type="button"
-        onClick={onGoCalls}
-        className="w-full rounded-3xl p-5 mb-4 text-left border"
-        style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-      >
-        <p className="text-[10px] uppercase tracking-wide mb-3" style={{ color: 'var(--color-slate-400)' }}>Next scheduled call</p>
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[14px] font-bold flex-shrink-0"
-            style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
-          >
-            {DUMMY_CALLS[0].clientInitial}
-          </div>
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{DUMMY_CALLS[0].clientName}</p>
-            <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{DUMMY_CALLS[0].topic}</p>
-          </div>
-          <div className="ml-auto text-right flex-shrink-0">
-            <p className="text-[12px] font-semibold" style={{ color: 'var(--color-slate-200)' }}>{DUMMY_CALLS[0].day}</p>
-            <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{DUMMY_CALLS[0].time}</p>
-          </div>
-        </div>
-      </button>
-
-      {/* Verification status */}
-      <div className="rounded-2xl p-4" style={{ background: 'var(--color-slate-800)' }}>
-        <p className="text-[11px] font-semibold" style={{ color: 'var(--color-slate-200)' }}>Verification current</p>
-        <p className="text-[10px] mt-1" style={{ color: 'var(--color-slate-400)' }}>Next document review due in 94 days.</p>
-      </div>
     </div>
   )
 }
 
-function SectionHeader({ label, note }: { label: string; note?: string }) {
+// ─── NotificationsScreen ──────────────────────────────────────────────────────
+
+function ActivityIcon({ icon }: { icon: Activity['icon'] }) {
   return (
-    <div className="mb-3">
-      <p className="text-[10px] uppercase tracking-wide font-semibold" style={{ color: 'var(--color-accent-text)' }}>{label}</p>
-      {note && <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>{note}</p>}
+    <div
+      className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+      style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-200)' }}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icon === 'chat' && TAB_ICONS.chats}
+        {icon === 'call' && TAB_ICONS.calls}
+        {icon === 'payout' && (
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M14.5 8.5c-.5-.9-1.5-1.5-2.7-1.5-1.6 0-2.8 1-2.8 2.4 0 3.2 5.8 1.8 5.8 4.9 0 1.4-1.3 2.7-3 2.7-1.3 0-2.4-.6-2.9-1.6M12 5.5V7M12 17v1.5" />
+          </>
+        )}
+      </svg>
     </div>
   )
 }
 
-// ─── RequestsScreen ───────────────────────────────────────────────────────────
+// A sub-header row at the top of Notifications, like a "Follow requests" row
+function PoolRow({ title, detail, count, onClick }: { title: string; detail: string; count: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="w-full min-h-14 py-3 flex items-center gap-3 text-left">
+      <div
+        className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+        style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 13h5l1.5 3h5L16 13h5" />
+          <path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z" />
+        </svg>
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{title}</p>
+        <p className="text-[11px] leading-snug" style={{ color: 'var(--color-slate-400)' }}>{detail}</p>
+      </div>
+      <span className="text-[12px] font-semibold" style={{ color: count > 0 ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}>{count}</span>
+      <Chevron />
+    </button>
+  )
+}
 
-function RequestsScreen({
-  requests,
-  consultations,
+function NotificationsScreen({
+  openCount,
+  hiddenOpenCount,
+  fresh,
+  onOpenRequests,
   onSelect,
-  onOpenConsultation,
+}: {
+  openCount: number
+  hiddenOpenCount: number
+  // Items that were unseen when the page opened; highlighted for this visit
+  fresh: string[]
+  onOpenRequests: () => void
+  onSelect: (activity: Activity) => void
+}) {
+  const groups: Activity['group'][] = ['Today', 'Earlier']
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 animate-fade-in">
+      <PageTitle>Notifications</PageTitle>
+
+      <div className="divide-y mb-6 border-y" style={{ borderColor: 'var(--color-slate-700)' }}>
+        <PoolRow
+          title="Open requests"
+          detail={
+            openCount > 0
+              ? `${openCount} waiting for an expert to pick up`
+              : hiddenOpenCount > 0
+                ? 'Booked below your tier. Turn on lower-tier requests in Profile to see them.'
+                : 'None waiting right now'
+          }
+          count={openCount}
+          onClick={onOpenRequests}
+        />
+      </div>
+
+      {groups.map((group) => {
+        const items = ACTIVITY.filter((a) => a.group === group)
+        if (items.length === 0) return null
+        return (
+          <section key={group} className="mb-6">
+            <h2 className="text-[13px] font-semibold mb-1" style={{ color: 'var(--color-slate-100)' }}>{group}</h2>
+            <ul>
+              {items.map((item) => {
+                const isFresh = fresh.includes(item.id)
+                return (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => onSelect(item)} className="w-full py-3 flex items-start gap-3 text-left">
+                      <ActivityIcon icon={item.icon} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12px] leading-snug" style={{ color: 'var(--color-slate-100)', fontWeight: isFresh ? 600 : 400 }}>
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] leading-snug mt-0.5" style={{ color: 'var(--color-slate-400)' }}>
+                          {item.detail} <span style={{ color: 'var(--color-slate-600)' }}>· {item.when}</span>
+                        </p>
+                      </div>
+                      {isFresh && (
+                        <span
+                          role="img"
+                          aria-label="New"
+                          className="mt-1.5 w-2 h-2 rounded-full flex-shrink-0"
+                          style={{ background: 'var(--color-accent)' }}
+                        />
+                      )}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── OpenRequestsScreen ───────────────────────────────────────────────────────
+
+function OpenRequestsScreen({
+  requests,
+  hiddenCount,
+  onTake,
+  onGoProfile,
 }: {
   requests: DummyRequest[]
-  consultations: Consultation[]
-  onSelect: (id: string) => void
-  onOpenConsultation: (id: string) => void
+  hiddenCount: number
+  onTake: (request: DummyRequest) => void
+  onGoProfile: () => void
 }) {
-  if (requests.length === 0 && consultations.length === 0) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
-        <div
-          className="w-12 h-12 rounded-full mb-4 flex items-center justify-center"
-          style={{ background: 'var(--color-slate-800)' }}
-        >
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M4 10h12M10 4v12" stroke="var(--color-slate-400)" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-        </div>
-        <h2 className="text-[17px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>No new requests</h2>
-        <p className="text-[12px] mt-2" style={{ color: 'var(--color-slate-400)' }}>Eligible opportunities will appear here when you are available.</p>
-      </div>
-    )
-  }
-
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
-      <div className="pt-2 pb-5">
-        <h1 className="font-display text-[28px]" style={{ color: 'var(--color-slate-100)' }}>Requests</h1>
-      </div>
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 animate-fade-in">
+      <PageTitle note="Requests no expert has picked up yet. Anyone eligible can take one.">Open requests</PageTitle>
 
-      {consultations.length > 0 && (
-        <section className="mb-7">
-          <SectionHeader label={`${consultations.length} active ${consultations.length === 1 ? 'consultation' : 'consultations'}`} />
-          <div className="space-y-2">
-            {consultations.map((c) => (
-              <ActiveConsultationCard key={c.id} consultation={c} onOpen={() => onOpenConsultation(c.id)} />
-            ))}
-          </div>
-        </section>
+      {hiddenCount > 0 && (
+        <div className="rounded-2xl p-4 mb-4" style={{ background: 'var(--color-slate-800)' }}>
+          <p className="text-[11px] font-semibold" style={{ color: 'var(--color-slate-200)' }}>
+            {hiddenCount} open {hiddenCount === 1 ? 'request is' : 'requests are'} booked below your tier
+          </p>
+          <p className="text-[10px] leading-relaxed mt-1" style={{ color: 'var(--color-slate-400)' }}>
+            Turn on "Also offer me lower-tier requests" in Profile to see them. Payout follows the tier booked.
+          </p>
+          <button
+            type="button"
+            onClick={onGoProfile}
+            className="min-h-10 mt-2 px-4 rounded-xl text-[11px] font-semibold"
+            style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
+          >
+            Open Profile
+          </button>
+        </div>
       )}
 
-      {requests.length > 0 && (
-        <SectionHeader
-          label={`${requests.length} pending ${requests.length === 1 ? 'request' : 'requests'}`}
-          note="Respond within 4 minutes to keep your response score"
-        />
+      {requests.length === 0 && hiddenCount === 0 && (
+        <p className="text-[11px] leading-relaxed rounded-2xl p-4" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}>
+          No open requests right now.
+        </p>
       )}
 
       <div className="space-y-3">
         {requests.map((req) => (
-          <button
-            key={req.id}
-            type="button"
-            onClick={() => onSelect(req.id)}
-            className="w-full rounded-3xl p-5 text-left border transition-colors"
-            style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-          >
-            <div className="flex items-start justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <TagBadge label={req.tag} />
-              </div>
-              <span className="text-[10px] flex-shrink-0" style={{ color: 'var(--color-slate-600)' }}>{req.receivedAgo}</span>
-            </div>
-            <p className="text-[12px] leading-relaxed line-clamp-3 mb-3" style={{ color: 'var(--color-slate-200)' }}>{req.query}</p>
-            <div className="flex items-center justify-between pt-3" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
-              <span className="text-[10px]" style={{ color: 'var(--color-slate-400)' }}>
-                {req.tier === EXPERT.tier ? 'Matched to your tier' : `Booked as ${req.tier}`}
-              </span>
-              <span className="text-[13px] font-bold" style={{ color: 'var(--color-accent-text)' }}>£{req.payout.toFixed(2)}</span>
-            </div>
-            <p className="text-[10px] font-semibold mt-2" style={{ color: 'var(--color-slate-400)' }}>Not accepted yet · tap to review</p>
-          </button>
+          <RequestCard key={req.id} request={req} acceptLabel="Take request" onAccept={() => onTake(req)} />
         ))}
       </div>
     </div>
   )
 }
 
-// ─── RequestDetailScreen ──────────────────────────────────────────────────────
+// ─── ChatsScreen ──────────────────────────────────────────────────────────────
 
-function RequestDetailScreen({
-  request,
-  onAccept,
-  onDecline,
-  onBack,
-}: {
-  request: DummyRequest
-  onAccept: () => void
-  onDecline: () => void
-  onBack: () => void
-}) {
+function ChatsScreen({ consultations, onOpen }: { consultations: Consultation[]; onOpen: (id: string) => void }) {
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 animate-fade-in flex flex-col">
-      <div className="pt-2 pb-5 flex items-center gap-3">
-        <button type="button" onClick={onBack} className="min-h-10 -ml-2 px-2 text-[11px] font-semibold" style={{ color: 'var(--color-slate-400)' }}>
-          ← Back
-        </button>
-      </div>
-
-      <p className="text-[10px] uppercase tracking-wide mb-2" style={{ color: 'var(--color-accent-text)' }}>
-        Respond within 4 minutes
-      </p>
-      <h1 className="font-display text-[28px] mb-5" style={{ color: 'var(--color-slate-100)' }}>Review request</h1>
-
-      <div className="rounded-3xl p-5 border mb-4" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
-        <div className="flex items-center gap-2 mb-4 flex-wrap">
-          <TagBadge label={request.tag} />
-          <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>{request.receivedAgo}</span>
-        </div>
-        <p className="text-[13px] leading-[1.7]" style={{ color: 'var(--color-slate-200)' }}>{request.query}</p>
-      </div>
-
-      <div className="rounded-2xl p-4 mb-4 space-y-3" style={{ background: 'var(--color-slate-800)' }}>
-        <Row label="Tier booked" value={request.tier} />
-        <Row label="Format" value="Secure text consultation" />
-        <Row label="Expected duration" value="Up to 30 minutes" />
-        <Row label="Your payout" value={`£${request.payout.toFixed(2)}`} />
-      </div>
-
-      {request.tier !== EXPERT.tier && (
-        <p className="text-[11px] leading-relaxed mb-4 rounded-2xl p-4 border" style={{ color: 'var(--color-slate-400)', borderColor: 'var(--color-slate-700)' }}>
-          The client booked a {request.tier} consultation. You are being offered it because demand is high right now.
-          Your payout is set by the tier booked, not by your own tier. Declining does not affect your profile.
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
+      <PageTitle>Chats</PageTitle>
+      {consultations.length === 0 ? (
+        <p className="text-[11px] leading-relaxed rounded-2xl p-4" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}>
+          No active chats. Chat requests you accept appear here.
         </p>
+      ) : (
+        <>
+          <SectionHeader label={`${consultations.length} active ${consultations.length === 1 ? 'consultation' : 'consultations'}`} />
+          <div className="space-y-2">
+            {consultations.map((c) => (
+              <ActiveConsultationCard key={c.id} consultation={c} onOpen={() => onOpen(c.id)} />
+            ))}
+          </div>
+        </>
       )}
-
-      <p className="text-[10px] leading-relaxed mb-5" style={{ color: 'var(--color-slate-600)' }}>
-        Only accept requests within your verified competence. Declining does not affect your profile or response score.
-      </p>
-
-      <button
-        type="button"
-        onClick={onDecline}
-        className="w-full min-h-11 rounded-2xl mb-3 border text-[12px] font-semibold"
-        style={{ borderColor: 'var(--color-slate-700)', color: 'var(--color-slate-400)' }}
-      >
-        Decline request
-      </button>
-      <button
-        type="button"
-        onClick={onAccept}
-        className="w-full min-h-13 mt-auto rounded-2xl text-white text-[14px] font-semibold"
-        style={{ background: 'var(--color-accent)' }}
-      >
-        Accept consultation · £{request.payout.toFixed(2)}
-      </button>
     </div>
   )
 }
@@ -1348,8 +1539,15 @@ function CallsScreen({
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
       <div className="pt-2 pb-5">
-        <h1 className="font-display text-[28px]" style={{ color: 'var(--color-slate-100)' }}>Scheduled calls</h1>
+        <h1 className="font-display text-[28px]" style={{ color: 'var(--color-slate-100)' }}>Calls</h1>
+        <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>Upcoming calls, at the times clients picked.</p>
       </div>
+
+      {calls.length === 0 && (
+        <p className="text-[11px] leading-relaxed rounded-2xl p-4 mb-6" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}>
+          No upcoming calls. Call requests you accept appear here.
+        </p>
+      )}
 
       <div className="space-y-3 mb-6">
         {calls.map((call) => (
@@ -1371,6 +1569,10 @@ function CallsScreen({
               </div>
               <TagBadge label={call.tag} />
             </div>
+
+            {call.justAccepted && (
+              <p className="text-[10px] font-semibold uppercase tracking-wide mb-3" style={{ color: 'var(--color-accent-text)' }}>Just accepted</p>
+            )}
 
             <div className="space-y-2 mb-4">
               <Row label="When" value={`${call.day} at ${call.time}`} />
@@ -1517,7 +1719,19 @@ function HistoryList({ items }: { items: HistoryItem[] }) {
 
 // ─── ProfileScreen ────────────────────────────────────────────────────────────
 
-function ProfileScreen({ historyItems }: { historyItems: HistoryItem[] }) {
+function ProfileScreen({
+  historyItems,
+  monthEarnings,
+  crossTier,
+  hiddenCount,
+  onCrossTierChange,
+}: {
+  historyItems: HistoryItem[]
+  monthEarnings: number
+  crossTier: boolean
+  hiddenCount: number
+  onCrossTierChange: (v: boolean) => void
+}) {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
       <div className="pt-2 pb-5">
@@ -1531,7 +1745,7 @@ function ProfileScreen({ historyItems }: { historyItems: HistoryItem[] }) {
             className="w-14 h-14 rounded-full flex items-center justify-center text-[22px] font-bold flex-shrink-0"
             style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
           >
-            AC
+            TR
           </div>
           <div>
             <p className="text-[17px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{EXPERT.name}</p>
@@ -1561,8 +1775,26 @@ function ProfileScreen({ historyItems }: { historyItems: HistoryItem[] }) {
         <div className="rounded-2xl p-4 border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
           <span className="block text-[9px] uppercase tracking-wide" style={{ color: 'var(--color-slate-400)' }}>Total earned</span>
           <span className="block font-display text-[28px] mt-1" style={{ color: 'var(--color-slate-100)' }}>£{EXPERT.totalEarnings.toFixed(0)}</span>
-          <span className="block text-[10px] mt-1" style={{ color: 'var(--color-accent-text)' }}>£{EXPERT.monthEarnings.toFixed(0)} this month</span>
+          <span className="block text-[10px] mt-1" style={{ color: 'var(--color-accent-text)' }}>£{monthEarnings.toFixed(0)} this month</span>
         </div>
+      </div>
+
+      {/* Cross-tier requests (opt-in) */}
+      <div
+        className="rounded-3xl p-5 mb-4 flex items-center justify-between gap-4 border"
+        style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+      >
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>Also offer me lower-tier requests</p>
+          <p className="text-[10px] mt-1 leading-relaxed" style={{ color: 'var(--color-slate-400)' }}>
+            {crossTier
+              ? 'You may be offered requests booked below your tier, and see them in open requests. Payout follows the tier booked.'
+              : hiddenCount > 0
+                ? `Off. ${hiddenCount} lower-tier ${hiddenCount === 1 ? 'request is' : 'requests are'} hidden. Payout follows the tier booked.`
+                : 'Off. You only see requests booked at your tier.'}
+          </p>
+        </div>
+        <Switch checked={crossTier} label="Also offer me lower-tier requests" onChange={onCrossTierChange} />
       </div>
 
       {/* Earnings breakdown */}
@@ -1570,7 +1802,7 @@ function ProfileScreen({ historyItems }: { historyItems: HistoryItem[] }) {
         <p className="text-[11px] uppercase tracking-wide mb-3" style={{ color: 'var(--color-slate-400)' }}>Payout rates</p>
         <div className="space-y-2">
           <Row label="Chat (Senior VP)" value="£32.00 per session" />
-          <Row label="Call (Senior VP)" value="£90.00 per call" />
+          <Row label="Call (Senior VP)" value={`£${SENIOR_CALL_PAYOUT.toFixed(2)} per call`} />
           <div className="h-px my-2" style={{ background: 'var(--color-slate-700)' }} />
           <Row label="Platform fee" value="28% of client price" />
         </div>
@@ -1615,17 +1847,40 @@ function ProfileScreen({ historyItems }: { historyItems: HistoryItem[] }) {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
+function newConsultation(request: DummyRequest): Consultation {
+  const scenario = SCENARIOS[request.id]
+  return {
+    id: request.id,
+    tag: request.tag,
+    payout: request.payout,
+    messages: scenario.chat,
+    brief: scenario.brief,
+    briefUnseen: true,
+    clientTyping: false,
+    repliesDelivered: 0,
+    awaitingClient: false,
+    unread: false,
+  }
+}
+
 export default function ExpertDashboard() {
   const navigate = useNavigate()
-  const [screen, setScreen] = useState<ExpertScreen>('home')
+  // The first initialiser, so an outdated save is cleared before anything else reads it
+  const [screen, setScreen] = useState<ExpertScreen>(() => {
+    ensureExpertSeedVersion()
+    return 'home'
+  })
   const [available, setAvailable] = useState(
-    () => localStorage.getItem('specialist.expert.available') !== 'false'
+    () => localStorage.getItem(EXPERT_KEYS.available) !== 'false'
   )
   const [crossTier, setCrossTier] = useState(
-    () => localStorage.getItem('specialist.expert.crossTier') === 'true'
+    () => localStorage.getItem(EXPERT_KEYS.crossTier) === 'true'
   )
-  const [pendingRequests, setPendingRequests] = useState<DummyRequest[]>(INITIAL_REQUESTS)
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null)
+  const [offers, setOffers] = useState<DummyRequest[]>(INITIAL_REQUESTS)
+  const [openRequests, setOpenRequests] = useState<DummyRequest[]>(INITIAL_OPEN_REQUESTS)
+  const [seenNotifications, setSeenNotifications] = useState<string[]>(() => loadJson<string[]>(EXPERT_KEYS.seenNotifications, []))
+  // Unseen when Notifications was last opened, so this visit can still highlight them
+  const [freshNotifications, setFreshNotifications] = useState<string[]>([])
   const [consultations, setConsultations] = useState<Consultation[]>(() => [
     {
       id: 'req-1',
@@ -1641,6 +1896,8 @@ export default function ExpertDashboard() {
     },
   ])
   const [openConsultationId, setOpenConsultationId] = useState<string | null>(null)
+  // Where Back from a chat goes (the tab or page it was opened from)
+  const [chatReturn, setChatReturn] = useState<ExpertScreen>('chats')
   const [completedPayout, setCompletedPayout] = useState<number | null>(null)
   const [activeCalls, setActiveCalls] = useState<DummyCall[]>(DUMMY_CALLS)
   const [activeCallId, setActiveCallId] = useState<string | null>(null)
@@ -1648,28 +1905,31 @@ export default function ExpertDashboard() {
   const [monthEarnings, setMonthEarnings] = useState(EXPERT.monthEarnings)
 
   useEffect(() => {
-    localStorage.setItem('specialist.expert.available', String(available))
+    localStorage.setItem(EXPERT_KEYS.available, String(available))
   }, [available])
 
   useEffect(() => {
-    localStorage.setItem('specialist.expert.crossTier', String(crossTier))
+    localStorage.setItem(EXPERT_KEYS.crossTier, String(crossTier))
   }, [crossTier])
 
-  // Lower-tier bookings are only offered to experts who opted in
-  // Longest waiting first, so the home preview shows the request that has waited longest
-  const visibleRequests = (crossTier ? pendingRequests : pendingRequests.filter((r) => r.tier === EXPERT.tier)).slice().sort(
-    (a, b) => b.waitingMinutes - a.waitingMinutes
-  )
-  const hiddenCount = pendingRequests.length - visibleRequests.length
+  useEffect(() => {
+    saveJson(EXPERT_KEYS.seenNotifications, seenNotifications)
+  }, [seenNotifications])
 
-  const selectedRequest = pendingRequests.find((r) => r.id === selectedRequestId) ?? null
+  // Lower-tier bookings are only shown to experts who opted in
+  const visibleOpenRequests = crossTier ? openRequests : openRequests.filter((r) => r.tier === EXPERT.tier)
+  const hiddenCount = openRequests.length - visibleOpenRequests.length
+  const unseenNotifications = ACTIVITY.some((a) => !seenNotifications.includes(a.id))
+  const sortedCalls = activeCalls.slice().sort((a, b) => a.startsInHours - b.startsInHours)
+
   const activeCall = activeCalls.find((c) => c.id === activeCallId) ?? null
 
   const showTabs = TAB_SCREENS.includes(screen)
 
   function handleBack() {
-    if (screen === 'request-detail') { setScreen('requests'); return }
-    if (screen === 'consultation') { setScreen('home'); return }
+    if (screen === 'notifications') { setScreen('home'); return }
+    if (screen === 'open-requests') { setScreen('notifications'); return }
+    if (screen === 'consultation') { setScreen(chatReturn); return }
     if (screen === 'call-active') { setScreen('calls'); return }
     navigate('/expert')
   }
@@ -1686,39 +1946,63 @@ export default function ExpertDashboard() {
     setConsultations((prev) => prev.map((c) => (c.id === id ? { ...c, ...change(c) } : c)))
   }
 
-  function handleOpenConsultation(id: string) {
+  function handleOpenConsultation(id: string, from: ExpertScreen = 'chats') {
     setOpenConsultationId(id)
+    setChatReturn(from)
     updateConsultation(id, () => ({ unread: false }))
     setScreen('consultation')
   }
 
-  function handleAcceptRequest() {
-    if (!selectedRequest) return
-    const scenario = SCENARIOS[selectedRequest.id]
-    setConsultations((prev) => [
-      ...prev,
-      {
-        id: selectedRequest.id,
-        tag: selectedRequest.tag,
-        payout: selectedRequest.payout,
-        messages: scenario.chat,
-        brief: scenario.brief,
-        briefUnseen: true,
-        clientTyping: false,
-        repliesDelivered: 0,
-        awaitingClient: false,
-        unread: false,
-      },
-    ])
-    setPendingRequests((prev) => prev.filter((r) => r.id !== selectedRequest.id))
-    setOpenConsultationId(selectedRequest.id)
-    setScreen('consultation')
+  function handleOpenNotifications() {
+    setFreshNotifications(ACTIVITY.filter((a) => !seenNotifications.includes(a.id)).map((a) => a.id))
+    setSeenNotifications(ACTIVITY.map((a) => a.id))
+    setScreen('notifications')
   }
 
-  function handleDeclineRequest() {
-    if (!selectedRequest) return
-    setPendingRequests((prev) => prev.filter((r) => r.id !== selectedRequest.id))
-    setScreen('requests')
+  function handleSelectActivity(activity: Activity) {
+    const { target } = activity
+    if (target.kind === 'chat') {
+      // The chat may have been completed since
+      if (consultations.some((c) => c.id === target.id)) handleOpenConsultation(target.id, 'notifications')
+      else setScreen('chats')
+      return
+    }
+    setScreen(target.kind)
+  }
+
+  // Accepting a chat opens it; accepting a call books it at the client's chosen time
+  function handleAcceptRequest(request: DummyRequest, from: ExpertScreen) {
+    setOffers((prev) => prev.filter((r) => r.id !== request.id))
+    setOpenRequests((prev) => prev.filter((r) => r.id !== request.id))
+    if (request.format === 'call' && request.call) {
+      const slot = request.call
+      setActiveCalls((prev) => [
+        ...prev.map((c) => ({ ...c, justAccepted: false })),
+        {
+          id: request.id,
+          clientInitial: slot.clientName[0],
+          clientName: slot.clientName,
+          tag: request.tag,
+          topic: slot.topic,
+          day: slot.day,
+          time: slot.time,
+          duration: slot.duration,
+          payout: request.payout,
+          startsInHours: slot.startsInHours,
+          justAccepted: true,
+        },
+      ])
+      setScreen('calls')
+      return
+    }
+    setConsultations((prev) => [...prev, newConsultation(request)])
+    // Back from the new chat goes to Chats, where it now lives
+    handleOpenConsultation(request.id, from === 'home' ? 'chats' : from)
+  }
+
+  // In the real product a declined offer passes to the next expert
+  function handleDeclineRequest(id: string) {
+    setOffers((prev) => prev.filter((r) => r.id !== id))
   }
 
   function handleCompleteConsultation() {
@@ -1787,36 +2071,40 @@ export default function ExpertDashboard() {
         {screen === 'home' && (
           <HomeScreen
             available={available}
-            crossTier={crossTier}
-            hiddenCount={hiddenCount}
-            pendingRequests={visibleRequests}
+            offers={offers}
             consultations={consultations}
-            monthEarnings={monthEarnings}
+            nextCall={sortedCalls[0] ?? null}
+            unseenNotifications={unseenNotifications}
             onAvailabilityChange={setAvailable}
-            onCrossTierChange={setCrossTier}
-            onGoRequests={() => setScreen('requests')}
-            onOpenConsultation={handleOpenConsultation}
+            onAccept={(req) => handleAcceptRequest(req, 'home')}
+            onDecline={handleDeclineRequest}
+            onOpenNotifications={handleOpenNotifications}
+            onGoChats={() => setScreen('chats')}
             onGoCalls={() => setScreen('calls')}
+          />
+        )}
+
+        {screen === 'notifications' && (
+          <NotificationsScreen
+            openCount={visibleOpenRequests.length}
+            hiddenOpenCount={hiddenCount}
+            fresh={freshNotifications}
+            onOpenRequests={() => setScreen('open-requests')}
+            onSelect={handleSelectActivity}
+          />
+        )}
+
+        {screen === 'open-requests' && (
+          <OpenRequestsScreen
+            requests={visibleOpenRequests}
+            hiddenCount={hiddenCount}
+            onTake={(req) => handleAcceptRequest(req, 'open-requests')}
             onGoProfile={() => setScreen('profile')}
           />
         )}
 
-        {screen === 'requests' && (
-          <RequestsScreen
-            requests={visibleRequests}
-            consultations={consultations}
-            onSelect={(id) => { setSelectedRequestId(id); setScreen('request-detail') }}
-            onOpenConsultation={handleOpenConsultation}
-          />
-        )}
-
-        {screen === 'request-detail' && selectedRequest && (
-          <RequestDetailScreen
-            request={selectedRequest}
-            onAccept={handleAcceptRequest}
-            onDecline={handleDeclineRequest}
-            onBack={() => setScreen('requests')}
-          />
+        {screen === 'chats' && (
+          <ChatsScreen consultations={consultations} onOpen={(id) => handleOpenConsultation(id, 'chats')} />
         )}
 
         {screen === 'consultation' && completedPayout !== null && (
@@ -1833,13 +2121,13 @@ export default function ExpertDashboard() {
             onOpenBrief={() => updateConsultation(openConsultation.id, () => ({ briefUnseen: false }))}
             onSend={handleSend}
             onComplete={handleCompleteConsultation}
-            onBack={() => setScreen('home')}
+            onBack={() => setScreen(chatReturn)}
           />
         )}
 
         {screen === 'calls' && (
           <CallsScreen
-            calls={activeCalls}
+            calls={sortedCalls}
             onJoin={handleJoinCall}
           />
         )}
@@ -1852,12 +2140,18 @@ export default function ExpertDashboard() {
         )}
 
         {screen === 'profile' && (
-          <ProfileScreen historyItems={historyItems} />
+          <ProfileScreen
+            historyItems={historyItems}
+            monthEarnings={monthEarnings}
+            crossTier={crossTier}
+            hiddenCount={hiddenCount}
+            onCrossTierChange={setCrossTier}
+          />
         )}
         {showTabs && (
           <WorkspaceTabs
             current={screen}
-            pendingCount={visibleRequests.length}
+            unreadChats={consultations.filter((c) => c.unread).length}
             onSelect={setScreen}
           />
         )}

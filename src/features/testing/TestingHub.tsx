@@ -8,6 +8,7 @@ import {
   resetJourneyState,
 } from '../../lib/feedback'
 import { resetClientDemo, seedOnePetDemo } from '../../data/household'
+import { resetExpertDemo } from '../../data/expertDemo'
 
 type Scenario = {
   id: 'client' | 'expert' | 'academy'
@@ -49,6 +50,7 @@ export default function TestingHub() {
   const navigate = useNavigate()
   const [responses, setResponses] = useState(getFeedbackResponses)
   const [clientReset, setClientReset] = useState(false)
+  const [expertReset, setExpertReset] = useState(false)
 
   function startScenario(scenario: Scenario) {
     resetJourneyState()
@@ -142,6 +144,24 @@ export default function TestingHub() {
           <p className="text-[10px] leading-relaxed mt-2 text-[var(--color-slate-400)]">
             With one pet the pet switcher is hidden. Opens the client demo directly, since Start scenario resets it.
           </p>
+        </section>
+
+        <section className="rounded-3xl p-5 mb-6 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
+          <p className="text-[10px] uppercase tracking-wide text-[var(--color-slate-600)]">Expert demo</p>
+          <h2 className="text-[15px] font-semibold mb-2 text-[var(--color-slate-100)]">Saved demo state</h2>
+          <p className="text-[11px] leading-relaxed mb-4 text-[var(--color-slate-200)]">
+            Clears the expert demo's application progress, availability and lower-tier setting, seen notifications and published answers. Requests, chats and calls start fresh on each visit anyway. Client, Academy and feedback data are kept.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              resetExpertDemo()
+              setExpertReset(true)
+            }}
+            className="w-full min-h-11 rounded-2xl border border-[var(--color-slate-700)] bg-[var(--color-slate-800)] text-[12px] font-semibold text-[var(--color-slate-200)]"
+          >
+            {expertReset ? 'Expert demo reset' : 'Reset expert demo'}
+          </button>
         </section>
 
         <section className="rounded-3xl p-5 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">

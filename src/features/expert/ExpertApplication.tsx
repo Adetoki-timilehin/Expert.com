@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
 import FeedbackPrompt from '../../components/feedback/FeedbackPrompt'
+import { ensureExpertSeedVersion } from '../../data/expertDemo'
 
 type ApplicationStep = 'role' | 'evidence' | 'profile' | 'review' | 'submitted'
 type ExpertRole = 'vet' | 'vet-nurse' | 'behaviourist' | 'trainer'
@@ -81,7 +82,11 @@ function getInitialStep(): ApplicationStep {
 
 export default function ExpertApplication() {
   const navigate = useNavigate()
-  const [step, setStep] = useState<ApplicationStep>(getInitialStep)
+  // The first initialiser, so an outdated save is cleared before anything else reads it
+  const [step, setStep] = useState<ApplicationStep>(() => {
+    ensureExpertSeedVersion()
+    return getInitialStep()
+  })
   const [roleId, setRoleId] = useState<ExpertRole>(() => {
     const saved = localStorage.getItem('specialist.expert.role') as ExpertRole | null
     return saved && saved in roles ? saved : 'vet'
