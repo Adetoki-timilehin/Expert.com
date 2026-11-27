@@ -6,12 +6,14 @@ type AppShellProps = {
   statusLabel?: string
   onBack?: () => void
   onHome?: () => void
+  helpPath?: string
 }
 
 export default function AppShell({
   children,
   onBack,
   onHome,
+  helpPath,
 }: AppShellProps) {
   return (
     <div
@@ -24,7 +26,7 @@ export default function AppShell({
         className="w-full h-full max-w-none max-h-none relative overflow-hidden rounded-none flex flex-col sm:max-w-[390px] sm:max-h-[844px] sm:rounded-[44px]"
         style={{ background: 'var(--color-ground-base)', boxShadow: 'var(--app-shadow)', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        {onHome && <AppNavigation onBack={onBack} onHome={onHome} />}
+        {onHome && <AppNavigation onBack={onBack} onHome={onHome} helpPath={helpPath} />}
         {children}
       </div>
     </div>

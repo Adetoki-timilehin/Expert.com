@@ -75,6 +75,9 @@ const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders', 'consultation', 'po
 
 const FLOW_OPEN_KEY = 'specialist.client.flowOpen'
 
+// Client-only FAQ (no expert-side answers or links to the role choice)
+const CLIENT_FAQ = '/faq?for=client'
+
 export default function ClientApp() {
   const navigate = useNavigate()
   // The first initialiser, so an outdated save is cleared before anything else reads it
@@ -329,7 +332,7 @@ export default function ClientApp() {
         pets={pets}
         onViewPet={(petId) => push({ kind: 'pet', petId })}
         onAddPet={() => push({ kind: 'pet-form' })}
-        onHelp={() => navigate('/faq')}
+        onHelp={() => navigate(CLIENT_FAQ)}
       />
     )
   } else {
@@ -363,7 +366,7 @@ export default function ClientApp() {
   }
 
   return (
-    <AppShell onHome={() => goToTab('home')} onBack={view ? pop : undefined}>
+    <AppShell onHome={() => goToTab('home')} onBack={view ? pop : undefined} helpPath={CLIENT_FAQ}>
       <main className="relative flex-1 min-h-0 overflow-hidden flex flex-col">
         {content}
         {toast && (

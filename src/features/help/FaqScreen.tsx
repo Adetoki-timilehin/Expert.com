@@ -1,31 +1,46 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
 import { faqCategories, faqItems, type FaqCategory } from '../../data/faq'
+
+// The client demo and the expert demo go to separate testers. Opened from the client demo
+// (?for=client), the FAQ leaves out expert-side answers and doesn't lead to the role choice.
+const CLIENT_HIDDEN_CATEGORIES: FaqCategory[] = ['Experts']
+const CLIENT_HIDDEN_QUESTIONS = ['Can one person use both Client and Expert modes?']
 
 type CategoryFilter = 'All' | FaqCategory
 
 export default function FaqScreen() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const forClient = searchParams.get('for') === 'client'
+  const items = useMemo(
+    () => (forClient
+      ? faqItems.filter((item) => !CLIENT_HIDDEN_CATEGORIES.includes(item.category) && !CLIENT_HIDDEN_QUESTIONS.includes(item.question))
+      : faqItems),
+    [forClient],
+  )
+  const categories = forClient ? faqCategories.filter((c) => !CLIENT_HIDDEN_CATEGORIES.includes(c)) : faqCategories
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('All')
 
   const filteredItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
-    return faqItems.filter((item) => {
+    return items.filter((item) => {
       const matchesCategory = category === 'All' || item.category === category
       const matchesQuery = !normalizedQuery
         || item.question.toLowerCase().includes(normalizedQuery)
         || item.answer.toLowerCase().includes(normalizedQuery)
       return matchesCategory && matchesQuery
     })
-  }, [category, query])
+  }, [category, query, items])
 
   return (
     <AppShell
       statusLabel="Help centre"
       onBack={() => navigate(-1)}
-      onHome={() => navigate('/')}
+      onHome={() => navigate(forClient ? '/client' : '/')}
+      helpPath={forClient ? '/faq?for=client' : undefined}
     >
       <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8">
         <div className="pt-2 pb-6">
@@ -36,7 +51,9 @@ export default function FaqScreen() {
             Frequently asked questions
           </h1>
           <p className="text-[12px] leading-relaxed text-[var(--color-slate-400)]">
-            How verification, pricing, Expert applications, Academy integrity and safety are intended to work.
+            {forClient
+              ? 'How verification, pricing and safety are intended to work.'
+              : 'How verification, pricing, Expert applications, Academy integrity and safety are intended to work.'}
           </p>
         </div>
 
@@ -56,7 +73,7 @@ export default function FaqScreen() {
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-2 mb-4" aria-label="FAQ categories">
-          {(['All', ...faqCategories] as CategoryFilter[]).map((item) => (
+          {(['All', ...categories] as CategoryFilter[]).map((item) => (
             <button
               key={item}
               type="button"

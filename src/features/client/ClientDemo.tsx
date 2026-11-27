@@ -342,7 +342,7 @@ export default function ClientDemo({
   const defaultPetIds = activePet !== 'all' && pets.some((p) => p.id === activePet) ? [activePet] : []
 
   return (
-    <AppShell onBack={goBack} onHome={goHome}>
+    <AppShell onBack={goBack} onHome={goHome} helpPath="/faq?for=client">
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {screen === 'landing' && (
           <LandingScreen

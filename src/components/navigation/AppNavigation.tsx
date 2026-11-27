@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router'
 type AppNavigationProps = {
   onBack?: () => void
   onHome: () => void
+  // Where Help goes; the client demo uses a client-only FAQ
+  helpPath?: string
 }
 
-export default function AppNavigation({ onBack, onHome }: AppNavigationProps) {
+export default function AppNavigation({ onBack, onHome, helpPath = '/faq' }: AppNavigationProps) {
   const navigate = useNavigate()
 
   return (
@@ -49,7 +51,7 @@ export default function AppNavigation({ onBack, onHome }: AppNavigationProps) {
 
       <button
         type="button"
-        onClick={() => navigate('/faq')}
+        onClick={() => navigate(helpPath)}
         className="min-h-10 px-3 rounded-xl flex items-center gap-1.5 text-[11px] font-semibold text-[var(--color-slate-400)] hover:text-[var(--color-slate-200)] hover:bg-[var(--color-slate-900)] transition-colors"
       >
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
