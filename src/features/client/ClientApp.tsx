@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
 import {
+  ensureClientSeedVersion,
   formatShortDate,
   loadActivePet,
   loadConsultations,
@@ -76,7 +77,11 @@ const FLOW_OPEN_KEY = 'specialist.client.flowOpen'
 
 export default function ClientApp() {
   const navigate = useNavigate()
-  const [tab, setTab] = useState<ClientTab>(() => loadTab(TABS.map((t) => t.id), 'home'))
+  // The first initialiser, so an outdated save is cleared before anything else reads it
+  const [tab, setTab] = useState<ClientTab>(() => {
+    ensureClientSeedVersion()
+    return loadTab(TABS.map((t) => t.id), 'home')
+  })
   const [stack, setStack] = useState<View[]>([])
   const [pets, setPets] = useState<PetProfile[]>(loadPets)
   const [reminders, setReminders] = useState<Reminder[]>(loadReminders)

@@ -7,6 +7,7 @@ import {
   getFeedbackResponses,
   resetJourneyState,
 } from '../../lib/feedback'
+import { resetClientDemo, seedOnePetDemo } from '../../data/household'
 
 type Scenario = {
   id: 'client' | 'expert' | 'academy'
@@ -47,6 +48,7 @@ const scenarios: Scenario[] = [
 export default function TestingHub() {
   const navigate = useNavigate()
   const [responses, setResponses] = useState(getFeedbackResponses)
+  const [clientReset, setClientReset] = useState(false)
 
   function startScenario(scenario: Scenario) {
     resetJourneyState()
@@ -109,6 +111,38 @@ export default function TestingHub() {
             </section>
           ))}
         </div>
+
+        <section className="rounded-3xl p-5 mb-6 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
+          <p className="text-[10px] uppercase tracking-wide text-[var(--color-slate-600)]">Client demo</p>
+          <h2 className="text-[15px] font-semibold mb-2 text-[var(--color-slate-100)]">Saved demo state</h2>
+          <p className="text-[11px] leading-relaxed mb-4 text-[var(--color-slate-200)]">
+            Clears the client demo's pets, reminders, questions and consultations. The usual household (Bella and Milo) comes back on next open. Expert, Academy and feedback data are kept.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              resetClientDemo()
+              setClientReset(true)
+            }}
+            className="w-full min-h-11 rounded-2xl border border-[var(--color-slate-700)] bg-[var(--color-slate-800)] text-[12px] font-semibold text-[var(--color-slate-200)]"
+          >
+            {clientReset ? 'Client demo reset' : 'Reset client demo'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              seedOnePetDemo()
+              localStorage.setItem('specialist.role', 'client')
+              navigate('/client')
+            }}
+            className="w-full min-h-11 mt-2 rounded-2xl bg-[var(--color-accent)] text-white text-[12px] font-semibold"
+          >
+            Open with one pet (Bella only)
+          </button>
+          <p className="text-[10px] leading-relaxed mt-2 text-[var(--color-slate-400)]">
+            With one pet the pet switcher is hidden. Opens the client demo directly, since Start scenario resets it.
+          </p>
+        </section>
 
         <section className="rounded-3xl p-5 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
           <div className="flex items-center justify-between mb-4">

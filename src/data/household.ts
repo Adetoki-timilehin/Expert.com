@@ -339,6 +339,35 @@ function seedPastConsultations(today = new Date()): PastConsultation[] {
 
 // ─── Storage ──────────────────────────────────────────────────────────────────
 
+// Bump when the seed data changes, so testers with older saved state get the new seeds
+export const CLIENT_SEED_VERSION = '2'
+const SEED_VERSION_KEY = 'specialist.client.seedVersion'
+
+// Clears everything the client demo saves (its keys, and the flow's completion flag), and
+// nothing from the expert demo, the Academy, the role choice or captured feedback.
+// The seeds are written again on the next load.
+export function resetClientDemo() {
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith('specialist.client.') || key === 'specialist.consultation.status')
+    .forEach((key) => localStorage.removeItem(key))
+}
+
+// Call before reading any client state
+export function ensureClientSeedVersion() {
+  if (localStorage.getItem(SEED_VERSION_KEY) === CLIENT_SEED_VERSION) return
+  resetClientDemo()
+  localStorage.setItem(SEED_VERSION_KEY, CLIENT_SEED_VERSION)
+}
+
+// Testing preset: a household with only Bella, to show the app without the pet switcher
+export function seedOnePetDemo() {
+  resetClientDemo()
+  localStorage.setItem(STORAGE_KEYS.pets, JSON.stringify(seedPets().filter((pet) => pet.id === 'bella')))
+  localStorage.setItem(STORAGE_KEYS.reminders, JSON.stringify(seedReminders().filter((r) => r.petId === 'bella')))
+  localStorage.setItem(STORAGE_KEYS.consultations, JSON.stringify(seedPastConsultations().filter((c) => c.petIds.includes('bella'))))
+  localStorage.setItem(SEED_VERSION_KEY, CLIENT_SEED_VERSION)
+}
+
 const STORAGE_KEYS = {
   pets: 'specialist.client.pets',
   activePet: 'specialist.client.activePet',
