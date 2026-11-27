@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import AppShell from '../../components/layout/AppShell'
 import FeedbackPrompt from '../../components/feedback/FeedbackPrompt'
+import { AccentBtn, Chip, EmergencyCard } from './ClientAtoms'
 import {
   buildPetContext,
   eligibleTiersFor,
-  emergencyCopy,
   intakeFields,
   lowestPrice,
   recommendTierFor,
@@ -72,8 +72,15 @@ function getInitialTopics(): TopicId[] {
   return saved.filter((id) => topicOptions.some((t) => t.id === id))
 }
 
-export default function ClientDemo() {
-  const [screen, setScreen] = useState<Screen>(getInitialClientScreen)
+type ClientDemoProps = {
+  // Leaves the consultation flow (the app's Home). Without it, Home goes to the flow's landing.
+  onExit?: () => void
+  // Start at the landing screen rather than restoring the saved screen
+  fresh?: boolean
+}
+
+export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = {}) {
+  const [screen, setScreen] = useState<Screen>(() => (fresh ? 'landing' : getInitialClientScreen()))
   const [speciesId, setSpeciesId] = useState<SpeciesId | null>(getInitialSpecies)
   const [topicIds, setTopicIds] = useState<TopicId[]>(getInitialTopics)
   const [details, setDetails] = useState<PetDetails>(() => readJson<PetDetails>('specialist.client.details', {}))
@@ -180,11 +187,15 @@ export default function ClientDemo() {
     const previous = previousScreen[screen]
     if (previous) {
       setScreen(previous)
+    } else if (screen === 'landing' && onExit) {
+      onExit()
     }
   }
 
+  const goHome = onExit ?? (() => setScreen('landing'))
+
   return (
-    <AppShell onBack={goBack} onHome={() => setScreen('landing')}>
+    <AppShell onBack={goBack} onHome={goHome}>
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {screen === 'landing' && (
           <LandingScreen
@@ -321,7 +332,7 @@ export default function ClientDemo() {
           <CallCompleteScreen
             consult={consult}
             onHistory={() => setScreen('history')}
-            onHome={() => setScreen('landing')}
+            onHome={goHome}
           />
         )}
         {screen === 'complete' && (
@@ -357,23 +368,6 @@ export default function ClientDemo() {
 
 // ─── Shared atoms ──────────────────────────────────────────────────────────────
 
-/** Accent CTA button — the 10% accent in its primary form */
-function AccentBtn({
-  children, onClick, disabled = false, className = '',
-}: {
-  children: React.ReactNode; onClick?: () => void; disabled?: boolean; className?: string
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={`w-full bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-[15px] py-4 rounded-2xl transition-colors duration-200 flex items-center justify-center gap-2 ${className}`}
-    >
-      {children}
-    </button>
-  )
-}
-
 /** Progress track — completed segments use accent, pending use structural */
 function ProgressTrack({ total, done }: { total: number; done: number }) {
   return (
@@ -405,68 +399,6 @@ function ExpertPhoto({ expert, className }: { expert: { name: string; image: str
 }
 
 // ─── Screen 1: Landing ────────────────────────────────────────────────────────
-
-function Chip({
-  label,
-  selected,
-  onClick,
-}: {
-  label: string
-  selected: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className="min-h-10 rounded-xl px-3.5 text-[12px] font-semibold border transition-colors duration-150"
-      style={{
-        background: selected ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
-        borderColor: selected ? 'var(--color-accent)' : 'var(--color-slate-700)',
-        color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-200)',
-      }}
-    >
-      {label}
-    </button>
-  )
-}
-
-function EmergencyCard({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
-      <div className="pt-2 pb-6">
-        <h2 className="text-[var(--color-slate-100)] text-[19px] font-semibold leading-tight mb-2">
-          {emergencyCopy.title}
-        </h2>
-        <p className="text-[13px] leading-relaxed text-[var(--color-slate-200)] mb-3">{emergencyCopy.body}</p>
-        <p className="text-[12px] leading-relaxed text-[var(--color-slate-400)]">{emergencyCopy.examples}</p>
-      </div>
-
-      <div
-        className="rounded-2xl p-4 border mb-6"
-        style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-      >
-        <p className="text-[12px] leading-relaxed text-[var(--color-slate-200)]">
-          Chat with an expert can't treat an emergency. The quickest help is a vet who can see your pet.
-        </p>
-        <a
-          href={emergencyCopy.source.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-block text-[11px] mt-2 underline"
-          style={{ color: 'var(--color-logo-wordmark)' }}
-        >
-          {emergencyCopy.source.label}
-        </a>
-      </div>
-
-      <AccentBtn onClick={onClose} className="mt-auto">
-        Back to my request
-      </AccentBtn>
-    </div>
-  )
-}
 
 function LandingScreen({
   initialSpecies,

@@ -1,0 +1,255 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import AppShell from '../../components/layout/AppShell'
+import {
+  formatShortDate,
+  loadActivePet,
+  loadPets,
+  loadReminders,
+  loadTab,
+  nextDueDate,
+  saveActivePet,
+  savePets,
+  saveReminders,
+  saveTab,
+  type ActivePet,
+  type PetProfile,
+  type Reminder,
+} from '../../data/household'
+import ClientDemo from './ClientDemo'
+import { EmergencyCard } from './ClientAtoms'
+import AccountScreen from './AccountScreen'
+import HomeScreen from './HomeScreen'
+import { avatarToneCount } from './PetAvatar'
+import PetFormScreen, { type PetFormValues } from './PetFormScreen'
+import PetProfileScreen from './PetProfileScreen'
+
+// The client app: a pet care hub with a floating tab bar. "Ask an expert" opens the
+// consultation flow (ClientDemo) full-screen, with the tab bar hidden.
+
+export type ClientTab = 'home' | 'community' | 'consultations' | 'account'
+
+// Only tabs that are built are listed. Community and Consultations are added in later steps.
+const TABS: { id: ClientTab; label: string }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'account', label: 'Account' },
+]
+
+// Screens opened on top of a tab. Not persisted: a reload returns to the tab itself.
+type View =
+  | { kind: 'pet'; petId: string }
+  | { kind: 'pet-form'; petId?: string }
+  | { kind: 'emergency' }
+
+// Views that keep the tab bar visible; forms and the emergency card take the whole screen
+const VIEWS_WITH_TABS: View['kind'][] = ['pet']
+
+const FLOW_OPEN_KEY = 'specialist.client.flowOpen'
+
+export default function ClientApp() {
+  const navigate = useNavigate()
+  const [tab, setTab] = useState<ClientTab>(() => loadTab(TABS.map((t) => t.id), 'home'))
+  const [stack, setStack] = useState<View[]>([])
+  const [pets, setPets] = useState<PetProfile[]>(loadPets)
+  const [reminders, setReminders] = useState<Reminder[]>(loadReminders)
+  const [activePet, setActivePet] = useState<ActivePet>(loadActivePet)
+  // Open on load means the user was mid-flow when they left, so the flow restores its screen
+  const [flowOpen, setFlowOpen] = useState(() => localStorage.getItem(FLOW_OPEN_KEY) === 'true')
+  const [flowFresh, setFlowFresh] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+
+  useEffect(() => saveTab(tab), [tab])
+  useEffect(() => savePets(pets), [pets])
+  useEffect(() => saveReminders(reminders), [reminders])
+  useEffect(() => saveActivePet(activePet), [activePet])
+  useEffect(() => localStorage.setItem(FLOW_OPEN_KEY, String(flowOpen)), [flowOpen])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 2600)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  // With exactly one pet, that pet is selected and the switcher is hidden
+  const resolvedActivePet: ActivePet =
+    pets.length === 1 ? pets[0].id : pets.some((p) => p.id === activePet) ? activePet : 'all'
+
+  const view = stack[stack.length - 1] ?? null
+  const showTabs = !view || VIEWS_WITH_TABS.includes(view.kind)
+
+  function push(next: View) {
+    setStack((current) => [...current, next])
+  }
+
+  function pop() {
+    setStack((current) => current.slice(0, -1))
+  }
+
+  function goToTab(next: ClientTab) {
+    setStack([])
+    setTab(next)
+  }
+
+  function openFlow() {
+    setFlowFresh(true)
+    setFlowOpen(true)
+  }
+
+  function exitFlow() {
+    setFlowOpen(false)
+    setStack([])
+    setTab('home')
+  }
+
+  function completeReminder(id: string) {
+    const reminder = reminders.find((r) => r.id === id)
+    if (!reminder) return
+    if (reminder.repeat === 'none') {
+      setReminders((current) => current.map((r) => (r.id === id ? { ...r, done: true } : r)))
+      setToast(`${reminder.title} marked done`)
+      return
+    }
+    const next = nextDueDate(reminder)
+    setReminders((current) => current.map((r) => (r.id === id ? { ...r, dueDate: next } : r)))
+    setToast(`Done. Next due ${formatShortDate(next)}`)
+  }
+
+  function savePet(values: PetFormValues, petId?: string) {
+    const updatedAt = new Date().toISOString()
+    if (petId) {
+      setPets((current) => current.map((p) => (p.id === petId ? { ...p, ...values, updatedAt } : p)))
+    } else {
+      const id = `pet-${Date.now()}`
+      setPets((current) => [
+        ...current,
+        { ...values, id, vaccinations: [], vetPractice: { name: '' }, image: '', avatarTone: current.length % avatarToneCount, updatedAt },
+      ])
+      setActivePet(id)
+    }
+    pop()
+  }
+
+  if (flowOpen) {
+    return <ClientDemo fresh={flowFresh} onExit={exitFlow} />
+  }
+
+  let content: ReactNode
+  if (view?.kind === 'emergency') {
+    content = <EmergencyCard onClose={pop} closeLabel="Back" />
+  } else if (view?.kind === 'pet') {
+    const pet = pets.find((p) => p.id === view.petId)
+    content = pet ? <PetProfileScreen pet={pet} onEdit={() => push({ kind: 'pet-form', petId: pet.id })} /> : null
+  } else if (view?.kind === 'pet-form') {
+    const pet = view.petId ? pets.find((p) => p.id === view.petId) : undefined
+    content = <PetFormScreen key={view.petId ?? 'new'} pet={pet} onSave={(values) => savePet(values, pet?.id)} />
+  } else if (tab === 'account') {
+    content = (
+      <AccountScreen
+        pets={pets}
+        onViewPet={(petId) => push({ kind: 'pet', petId })}
+        onAddPet={() => push({ kind: 'pet-form' })}
+        onHelp={() => navigate('/faq')}
+      />
+    )
+  } else {
+    content = (
+      <HomeScreen
+        pets={pets}
+        activePet={resolvedActivePet}
+        reminders={reminders}
+        onSelectPet={setActivePet}
+        onAddPet={() => push({ kind: 'pet-form' })}
+        onViewPet={(petId) => push({ kind: 'pet', petId })}
+        onAskExpert={openFlow}
+        onEmergency={() => push({ kind: 'emergency' })}
+        onDone={completeReminder}
+      />
+    )
+  }
+
+  return (
+    <AppShell onHome={() => goToTab('home')} onBack={view ? pop : undefined}>
+      <main className="relative flex-1 min-h-0 overflow-hidden flex flex-col">
+        {content}
+        {toast && (
+          <div
+            role="status"
+            className={`absolute left-1/2 -translate-x-1/2 ${showTabs ? 'bottom-24' : 'bottom-6'} max-w-[calc(100%-2.5rem)] rounded-full px-4 py-2.5 text-[12px] font-semibold shadow-lg animate-fade-in`}
+            style={{ background: 'var(--color-slate-100)', color: 'var(--color-ground-base)' }}
+          >
+            {toast}
+          </div>
+        )}
+        {showTabs && <ClientTabs current={tab} onSelect={goToTab} />}
+      </main>
+    </AppShell>
+  )
+}
+
+// ─── Tabs ─────────────────────────────────────────────────────────────────────
+// Same floating bar as the expert workspace
+
+const TAB_ICONS: Record<ClientTab, ReactNode> = {
+  home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+  community: (
+    <>
+      <path d="M4 5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+      <path d="M17 9h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-1v3l-4-3h-4a1 1 0 0 1-1-1v-1" />
+    </>
+  ),
+  consultations: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5M12 7v5l3 2" />
+    </>
+  ),
+  account: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+}
+
+function ClientTabs({ current, onSelect }: { current: ClientTab; onSelect: (tab: ClientTab) => void }) {
+  return (
+    <nav
+      className="absolute left-3 right-3 bottom-3 flex gap-1 p-1.5 rounded-full border shadow-lg"
+      style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+      aria-label="Peasy"
+    >
+      {TABS.map((tab) => {
+        const active = current === tab.id
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onSelect(tab.id)}
+            aria-current={active ? 'page' : undefined}
+            className="flex-1 min-w-0 min-h-12 py-1.5 rounded-full text-[10px] font-semibold transition-colors flex flex-col items-center justify-center gap-0.5"
+            style={{
+              color: active ? 'var(--color-accent-text)' : 'var(--color-slate-400)',
+              background: active ? 'var(--color-accent-soft)' : 'transparent',
+            }}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill={active ? 'currentColor' : 'none'}
+              fillOpacity={active ? 0.25 : 0}
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {TAB_ICONS[tab.id]}
+            </svg>
+            <span className="max-w-full truncate leading-none">{tab.label}</span>
+          </button>
+        )
+      })}
+    </nav>
+  )
+}

@@ -18,7 +18,7 @@ export const router = createBrowserRouter([
     HydrateFallback: RouteHydrateFallback,
     errorElement: <RouteErrorScreen />,
     lazy: async () => {
-      const { default: Component } = await import('../features/client/ClientDemo')
+      const { default: Component } = await import('../features/client/ClientApp')
       return { Component }
     },
   },
