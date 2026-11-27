@@ -190,7 +190,7 @@ export function petInitials(pet: Pick<PetProfile, 'name'>): string {
 
 export type ReminderType = 'vaccination' | 'flea-tick' | 'worming' | 'medication' | 'check-up' | 'other'
 
-export type ReminderRepeat = 'none' | 'monthly' | 'every-3-months' | 'yearly'
+export type ReminderRepeat = 'none' | 'weekly' | 'every-4-weeks' | 'monthly' | 'every-3-months' | 'yearly'
 
 export type Reminder = {
   id: string
@@ -213,6 +213,8 @@ export const reminderTypes: { id: ReminderType; label: string; defaultTitle: str
 
 export const repeatOptions: { id: ReminderRepeat; label: string }[] = [
   { id: 'none', label: "Doesn't repeat" },
+  { id: 'weekly', label: 'Weekly' },
+  { id: 'every-4-weeks', label: 'Every 4 weeks' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'every-3-months', label: 'Every 3 months' },
   { id: 'yearly', label: 'Yearly' },
@@ -232,6 +234,9 @@ function seedReminders(today = new Date()): Reminder[] {
     { id: 'r-bella-flea', petId: 'bella', type: 'flea-tick', title: 'Flea & tick treatment', dueDate: toIsoDate(addDays(today, 2)), repeat: 'monthly' },
     { id: 'r-bella-booster', petId: 'bella', type: 'vaccination', title: 'Annual booster', dueDate: toIsoDate(addDays(today, 21)), repeat: 'yearly' },
     { id: 'r-milo-checkup', petId: 'milo', type: 'check-up', title: 'Annual check-up & vaccinations', dueDate: toIsoDate(addDays(today, 10)), repeat: 'yearly' },
+    // Follow-ups from the two seeded past consultations
+    { id: 'r-milo-litter', petId: 'milo', type: 'other', title: "Replace Milo's litter", dueDate: toIsoDate(addDays(today, 3)), repeat: 'weekly' },
+    { id: 'r-bella-weigh', petId: 'bella', type: 'other', title: 'Weigh Bella', dueDate: toIsoDate(addDays(today, 12)), repeat: 'every-4-weeks' },
   ]
 }
 
@@ -263,7 +268,9 @@ export function dueLabel(reminder: Reminder, today = new Date()): string {
 export function nextDueDate(reminder: Reminder, today = new Date()): string {
   const due = parseIsoDate(reminder.dueDate)
   const base = due.getTime() < startOfDay(today).getTime() ? startOfDay(today) : due
-  const months: Record<ReminderRepeat, number> = { none: 0, monthly: 1, 'every-3-months': 3, yearly: 12 }
+  if (reminder.repeat === 'weekly') return toIsoDate(addDays(base, 7))
+  if (reminder.repeat === 'every-4-weeks') return toIsoDate(addDays(base, 28))
+  const months: Record<'none' | 'monthly' | 'every-3-months' | 'yearly', number> = { none: 0, monthly: 1, 'every-3-months': 3, yearly: 12 }
   return toIsoDate(addMonths(base, months[reminder.repeat]))
 }
 

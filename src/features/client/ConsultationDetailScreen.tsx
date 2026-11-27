@@ -41,7 +41,7 @@ export default function ConsultationDetailScreen({
             <span className="flex items-center gap-2">
               {about.map((pet) => (
                 <span key={pet.id} className="flex items-center gap-1.5">
-                  <PetAvatar pet={pet} size="sm" />
+                  <PetAvatar pet={pet} size="sm" decorative />
                   <span className="text-[12px] font-semibold text-[var(--color-slate-100)]">{pet.name}</span>
                 </span>
               ))}

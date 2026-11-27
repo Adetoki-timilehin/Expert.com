@@ -26,7 +26,8 @@ export default function ConsultationsScreen({
   onAskExpert: () => void
 }) {
   const pet = activePet === 'all' ? null : pets.find((p) => p.id === activePet) ?? null
-  const past = consultations.filter((c) => !pet || c.petIds.includes(pet.id))
+  // "Another pet" consultations belong to no profile pet, so they show under every filter
+  const past = consultations.filter((c) => !pet || c.petIds.length === 0 || c.petIds.includes(pet.id))
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
@@ -81,6 +82,9 @@ export default function ConsultationsScreen({
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
+                    {about.length === 0 && (
+                      <span className="block text-[10px] uppercase tracking-wide font-semibold text-[var(--color-slate-400)]">Another pet</span>
+                    )}
                     <span className="block text-[13px] font-semibold leading-snug text-[var(--color-slate-100)]">{consultation.title}</span>
                     <span className="block text-[11px] mt-0.5 truncate text-[var(--color-slate-400)]">
                       {consultation.expertName} · {tiers[consultation.tierId]?.name}

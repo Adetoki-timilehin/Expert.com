@@ -1,4 +1,5 @@
-import { type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { emergencyCopy } from '../../data/pets'
 
 // Small pieces shared by the client app (home, pets, reminders) and the consultation flow.
@@ -104,7 +105,7 @@ export function ChipGroup({ label, children }: { label: string; children: ReactN
 
 /** Labelled text input, styled like the intake textarea */
 export function TextField({
-  label, value, onChange, placeholder, type = 'text', required = false, inputMode,
+  label, value, onChange, placeholder, type = 'text', required = false, inputMode, max,
 }: {
   label: string
   value: string
@@ -113,6 +114,8 @@ export function TextField({
   type?: 'text' | 'date' | 'number'
   required?: boolean
   inputMode?: 'decimal' | 'numeric' | 'text'
+  // Latest allowed value, for date inputs
+  max?: string
 }) {
   return (
     <label className="block">
@@ -123,6 +126,7 @@ export function TextField({
         type={type}
         value={value}
         inputMode={inputMode}
+        max={max}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className="w-full min-h-12 rounded-2xl px-4 text-[14px] text-[var(--color-slate-100)] outline-none border border-[var(--color-slate-700)] bg-[var(--color-slate-900)] focus:border-[var(--color-accent)] transition-colors"
@@ -145,4 +149,50 @@ export function ChevronRight() {
       <path d="M6 4l4 4-4 4" stroke="var(--color-slate-400)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
   )
+}
+
+/**
+ * Bottom sheet over the whole app frame (portalled out of any scrolling or animated parent).
+ * Focuses its first control, closes on Escape, makes the rest of the frame inert while open,
+ * and returns focus to whatever opened it.
+ */
+export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const [frame] = useState(() => document.querySelector<HTMLElement>('[data-app-frame]'))
+  const containerRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const background = frame
+      ? Array.from(frame.children).filter((el) => el !== containerRef.current && !el.hasAttribute('inert'))
+      : []
+    background.forEach((el) => el.setAttribute('inert', ''))
+    panelRef.current?.querySelector<HTMLElement>('button, a[href], input, [tabindex]:not([tabindex="-1"])')?.focus()
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onCloseRef.current()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      background.forEach((el) => el.removeAttribute('inert'))
+      trigger?.focus()
+    }
+  }, [frame])
+
+  const sheet = (
+    <div ref={containerRef} className="absolute inset-0 z-30 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={label}>
+      {/* Click-away; Escape is the keyboard route */}
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-black/40" />
+      <div
+        ref={panelRef}
+        className="relative max-h-[80%] overflow-y-auto overscroll-contain rounded-t-3xl px-6 pt-3 pb-8 animate-fade-in bg-[var(--color-ground-base)]"
+      >
+        <div className="w-10 h-1 rounded-full mx-auto mb-4 bg-[var(--color-slate-700)]" />
+        {children}
+      </div>
+    </div>
+  )
+  return frame ? createPortal(sheet, frame) : sheet
 }

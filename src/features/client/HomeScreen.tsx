@@ -93,7 +93,7 @@ export default function HomeScreen({
             onClick={() => onViewPet(pet.id)}
             className="w-full rounded-3xl p-4 mb-6 border flex items-center gap-4 text-left bg-[var(--color-slate-900)] border-[var(--color-slate-700)]"
           >
-            <PetAvatar pet={pet} size="lg" />
+            <PetAvatar pet={pet} size="lg" decorative />
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] font-semibold text-[var(--color-slate-100)]">{pet.name}</span>
               <span className="block text-[12px] mt-0.5 text-[var(--color-slate-400)]">

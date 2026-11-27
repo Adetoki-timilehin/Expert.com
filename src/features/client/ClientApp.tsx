@@ -20,7 +20,7 @@ import {
   type Reminder,
 } from '../../data/household'
 import ClientDemo from './ClientDemo'
-import { AccentBtn, EmergencyCard } from './ClientAtoms'
+import { AccentBtn, EmergencyCard, Sheet } from './ClientAtoms'
 import AccountScreen from './AccountScreen'
 import ConsultationDetailScreen from './ConsultationDetailScreen'
 import ConsultationsScreen from './ConsultationsScreen'
@@ -70,6 +70,7 @@ export default function ClientApp() {
   const [flowOpen, setFlowOpen] = useState(() => localStorage.getItem(FLOW_OPEN_KEY) === 'true')
   const [flowFresh, setFlowFresh] = useState(false)
   const [flowResume, setFlowResume] = useState<'chat' | 'call-upcoming' | undefined>(undefined)
+  const [flowReturn, setFlowReturn] = useState<'home' | 'consultations' | undefined>(undefined)
   // "Ask an expert" while one is ongoing asks first (one consultation at a time in the demo)
   const [confirmNew, setConfirmNew] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -114,6 +115,7 @@ export default function ClientApp() {
     setConfirmNew(false)
     setFlowFresh(true)
     setFlowResume(undefined)
+    setFlowReturn(undefined)
     setFlowOpen(true)
   }
 
@@ -122,11 +124,13 @@ export default function ClientApp() {
     else openFlow()
   }
 
-  function resumeFlow() {
+  // `from` is where Back from the resumed chat or call returns to
+  function resumeFlow(from: 'home' | 'consultations') {
     if (!ongoing) return
     setConfirmNew(false)
     setFlowFresh(false)
     setFlowResume(ongoing.kind === 'call' ? 'call-upcoming' : 'chat')
+    setFlowReturn(from)
     setFlowOpen(true)
   }
 
@@ -134,6 +138,7 @@ export default function ClientApp() {
     setFlowOpen(false)
     setFlowFresh(false)
     setFlowResume(undefined)
+    setFlowReturn(undefined)
     setStack([])
     setTab(toTab)
   }
@@ -182,6 +187,7 @@ export default function ClientApp() {
       <ClientDemo
         fresh={flowFresh}
         resumeScreen={flowResume}
+        resumeReturn={flowReturn}
         pets={pets}
         activePet={resolvedActivePet}
         onExit={() => closeFlow('home')}
@@ -228,7 +234,7 @@ export default function ClientApp() {
         activePet={resolvedActivePet}
         consultations={consultations}
         ongoing={ongoing}
-        onOpenOngoing={resumeFlow}
+        onOpenOngoing={() => resumeFlow('consultations')}
         onOpenPast={(id) => push({ kind: 'consultation', id })}
         onShowAll={() => setActivePet('all')}
         onAskExpert={askExpert}
@@ -250,7 +256,7 @@ export default function ClientApp() {
         activePet={resolvedActivePet}
         reminders={reminders}
         ongoing={ongoing}
-        onOpenOngoing={resumeFlow}
+        onOpenOngoing={() => resumeFlow('home')}
         onSelectPet={setActivePet}
         onAddPet={() => push({ kind: 'pet-form' })}
         onViewPet={(petId) => push({ kind: 'pet', petId })}
@@ -277,26 +283,22 @@ export default function ClientApp() {
         )}
         {showTabs && <ClientTabs current={tab} onSelect={goToTab} />}
         {confirmNew && ongoing && (
-          <div className="absolute inset-0 z-30 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Start a new consultation?">
-            <button type="button" aria-label="Close" onClick={() => setConfirmNew(false)} className="absolute inset-0 bg-black/40" />
-            <div className="relative rounded-t-3xl px-6 pt-3 pb-8 animate-fade-in bg-[var(--color-ground-base)]">
-              <div className="w-10 h-1 rounded-full mx-auto mb-5 bg-[var(--color-slate-700)]" />
-              <p className="text-[15px] leading-snug font-semibold mb-2 text-[var(--color-slate-100)]">
-                You have an ongoing consultation with {ongoing.expertName}.
-              </p>
-              <p className="text-[13px] leading-relaxed mb-6 text-[var(--color-slate-400)]">
-                In this demo you can only have one at a time. Start a new one?
-              </p>
-              <AccentBtn onClick={resumeFlow} className="mb-3">Go to current</AccentBtn>
-              <button
-                type="button"
-                onClick={openFlow}
-                className="w-full min-h-12 rounded-2xl border text-[13px] font-semibold border-[var(--color-slate-700)] bg-[var(--color-slate-900)] text-[var(--color-slate-200)]"
-              >
-                Start new
-              </button>
-            </div>
-          </div>
+          <Sheet label="Start a new consultation?" onClose={() => setConfirmNew(false)}>
+            <p className="text-[15px] leading-snug font-semibold mb-2 text-[var(--color-slate-100)]">
+              You have an ongoing consultation with {ongoing.expertName}.
+            </p>
+            <p className="text-[13px] leading-relaxed mb-6 text-[var(--color-slate-400)]">
+              In this demo you can only have one at a time. Start a new one?
+            </p>
+            <AccentBtn onClick={() => resumeFlow(tab === 'consultations' ? 'consultations' : 'home')} className="mb-3">Go to current</AccentBtn>
+            <button
+              type="button"
+              onClick={openFlow}
+              className="w-full min-h-12 rounded-2xl border text-[13px] font-semibold border-[var(--color-slate-700)] bg-[var(--color-slate-900)] text-[var(--color-slate-200)]"
+            >
+              Start new
+            </button>
+          </Sheet>
         )}
       </main>
     </AppShell>

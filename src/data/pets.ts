@@ -281,7 +281,12 @@ export function buildPetContext(input: {
   const topicPhrase = topicLabels.length > 0 ? joinWords(topicLabels) : 'general care'
   const pets = input.pets ?? []
   const petNames = joinWords(pets.map((pet) => pet.name))
-  const topicTitle = topicsFor(input.topicIds).map((t, i) => (i === 0 ? t.label : t.label.toLowerCase()))
+  const topicTitle = topicsFor(input.topicIds).map((t) => t.label).join(', ') || 'General question'
+  // Every species involved, for wording; matching still uses input.speciesId (the first pet's)
+  const speciesNouns = pets.length > 0
+    ? [...new Set(pets.map((pet) => speciesOptions.find((s) => s.id === pet.speciesId)?.noun ?? 'pet'))]
+    : [species.noun]
+  const speciesPlural = joinWords(speciesNouns.map((noun) => (noun === 'pet' ? 'pets' : `${noun}s`)))
 
   const ageSentence: Record<string, string> = {
     'Under 1': 'They are under a year old.',
@@ -310,11 +315,12 @@ export function buildPetContext(input: {
   return {
     expert: { ...expert, clientMessage, expertMessage },
     petLabel: `${pets.length > 0 ? petNames : species.label} · ${joinWords(topicsFor(input.topicIds).map((t) => t.label))}`,
-    title: topicTitle.length > 0 ? joinWords(topicTitle) : 'General question',
-    matchReason: `${expert.firstName} works with ${species.noun === 'pet' ? 'pets' : `${species.noun}s`} and is matched on what you told us: ${topicPhrase}.`,
+    // "Bella: Behaviour, Food and weight", "Rabbit: Training"
+    title: `${pets.length > 0 ? petNames : species.label}: ${topicTitle}`,
+    matchReason: `${expert.firstName} works with ${speciesPlural} and is matched on what you told us: ${topicPhrase}.`,
     includedExpert: `Matched to a ${tier.name}`,
     matchingNoun: 'pet experts',
-    matchingDescription: `Matching you with a ${tier.name} who works with ${species.noun === 'pet' ? 'pets' : `${species.noun}s`}.`,
+    matchingDescription: `Matching you with a ${tier.name} who works with ${speciesPlural}.`,
     consultationSummary: `${expert.firstName} went through what you've seen, explained what to keep an eye on and when it should be looked at in person, and suggested questions to take to your own vet.`,
     nextSteps: [
       'Note down when it started, how often it happens and anything that makes it better or worse',

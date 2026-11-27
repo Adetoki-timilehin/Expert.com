@@ -37,7 +37,7 @@ export default function AccountScreen({
       <Group>
         {pets.map((pet) => (
           <Row key={pet.id} onClick={() => onViewPet(pet.id)}>
-            <PetAvatar pet={pet} size="sm" />
+            <PetAvatar pet={pet} size="sm" decorative />
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-semibold text-[var(--color-slate-100)]">{pet.name}</span>
               {pet.breed && <span className="block text-[11px] text-[var(--color-slate-400)] truncate">{pet.breed}</span>}

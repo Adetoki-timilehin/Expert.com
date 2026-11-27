@@ -30,9 +30,12 @@ export function readOngoingConsultation(now = new Date()): OngoingConsultation |
   // Older saves have no chatStarted flag; a saved chat screen means the same
   const chatStarted = localStorage.getItem('specialist.client.chatStarted') === 'true'
     || localStorage.getItem('specialist.client.screen') === 'chat'
-  const calls = readJson<{ date: string; dayLabel: string; timeLabel: string }[]>('specialist.client.callSlots', [])
+  const calls = readJson<{ date: string; dayLabel: string; timeLabel: string; confirmed?: boolean }[]>('specialist.client.callSlots', [])
+  // Only paid calls count, and one stays ongoing until its 30 minutes are up
   const nextCall = Array.isArray(calls)
-    ? calls.filter((slot) => new Date(slot.date) > now).sort((a, b) => a.date.localeCompare(b.date))[0]
+    ? calls
+      .filter((slot) => slot.confirmed && new Date(slot.date).getTime() + 30 * 60_000 > now.getTime())
+      .sort((a, b) => a.date.localeCompare(b.date))[0]
     : undefined
 
   if (!nextCall && (!chatStarted || complete)) return null

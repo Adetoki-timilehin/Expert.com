@@ -52,7 +52,8 @@ export default function PetFormScreen({
   const months = Math.max(0, Math.floor(Number(ageMonths) || 0))
   const resolvedBirthDate = ageMode === 'date' ? birthDate : years > 0 || months > 0 ? birthDateFromAge(years, months) : ''
   const weightKg = Number(weight.replace(',', '.'))
-  const ready = name.trim().length > 0 && resolvedBirthDate !== ''
+  // Typed dates can get past the input's max, so check here too
+  const ready = name.trim().length > 0 && resolvedBirthDate !== '' && resolvedBirthDate <= toIsoDate(new Date())
 
   function save() {
     if (!ready) return
@@ -100,7 +101,7 @@ export default function PetFormScreen({
 
         <div>
           {ageMode === 'date' ? (
-            <TextField label="Date of birth" type="date" value={birthDate} onChange={setBirthDate} required />
+            <TextField label="Date of birth" type="date" value={birthDate} onChange={setBirthDate} max={toIsoDate(new Date())} required />
           ) : (
             <div>
               <span className="block text-[13px] font-medium mb-2 text-[var(--color-slate-200)]">

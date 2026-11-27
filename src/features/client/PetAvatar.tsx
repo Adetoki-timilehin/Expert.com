@@ -20,10 +20,13 @@ const SIZES = {
 export default function PetAvatar({
   pet,
   size = 'md',
+  decorative = false,
   className = '',
 }: {
   pet: Pick<PetProfile, 'name' | 'image' | 'imagePosition' | 'avatarTone'>
   size?: keyof typeof SIZES
+  // The name is already shown next to it, so screen readers skip the avatar
+  decorative?: boolean
   className?: string
 }) {
   // The URL that failed to load, so a new photo gets a fresh try
@@ -33,7 +36,7 @@ export default function PetAvatar({
     return (
       <img
         src={pet.image}
-        alt={pet.name}
+        alt={decorative ? '' : pet.name}
         onError={() => setFailedSrc(pet.image)}
         className={`${base} object-cover`}
         style={pet.imagePosition ? { objectPosition: pet.imagePosition } : undefined}
@@ -43,8 +46,9 @@ export default function PetAvatar({
   const tone = AVATAR_TONES[(pet.avatarTone ?? 0) % AVATAR_TONES.length]
   return (
     <div
-      role="img"
-      aria-label={pet.name}
+      role={decorative ? undefined : 'img'}
+      aria-label={decorative ? undefined : pet.name}
+      aria-hidden={decorative || undefined}
       className={`${base} flex items-center justify-center font-semibold`}
       style={tone}
     >

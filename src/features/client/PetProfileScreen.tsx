@@ -24,7 +24,7 @@ export default function PetProfileScreen({ pet, onEdit }: { pet: PetProfile; onE
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
       <div className="flex items-center gap-4 pt-2 pb-5">
-        <PetAvatar pet={pet} size="lg" />
+        <PetAvatar pet={pet} size="lg" decorative />
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-[26px] leading-tight text-[var(--color-slate-100)]">{pet.name}</h1>
           <p className="text-[12px] text-[var(--color-slate-400)]">Profile updated {timeAgo(pet.updatedAt)}</p>

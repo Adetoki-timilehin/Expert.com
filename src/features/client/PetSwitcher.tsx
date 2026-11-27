@@ -3,6 +3,7 @@ import type { ActivePet, PetProfile } from '../../data/household'
 import PetAvatar from './PetAvatar'
 
 // Row of round avatars at the top of Home. Hidden by the caller when there's only one pet.
+// Toggle buttons (aria-pressed) rather than radios, so no arrow-key handling is needed.
 export default function PetSwitcher({
   pets,
   active,
@@ -16,21 +17,23 @@ export default function PetSwitcher({
 }) {
   return (
     <div className="-mx-5 px-5 mb-5 overflow-x-auto">
-      <div className="flex gap-4 w-max" role="radiogroup" aria-label="Choose a pet">
-        <SwitcherItem label="All pets" selected={active === 'all'} onClick={() => onSelect('all')}>
-          <div
-            className="w-12 h-12 rounded-full flex items-center justify-center"
-            style={{ background: 'var(--color-slate-800)' }}
-          >
-            <PawIcon />
-          </div>
-        </SwitcherItem>
-        {pets.map((pet) => (
-          <SwitcherItem key={pet.id} label={pet.name} selected={active === pet.id} onClick={() => onSelect(pet.id)}>
-            <PetAvatar pet={pet} />
+      <div className="flex gap-4 w-max">
+        <div className="flex gap-4" role="group" aria-label="Show pet">
+          <SwitcherItem label="All pets" selected={active === 'all'} onClick={() => onSelect('all')}>
+            <div
+              className="w-12 h-12 rounded-full flex items-center justify-center"
+              style={{ background: 'var(--color-slate-800)' }}
+            >
+              <PawIcon />
+            </div>
           </SwitcherItem>
-        ))}
-        <button type="button" onClick={onAdd} className="flex flex-col items-center gap-1.5 w-14">
+          {pets.map((pet) => (
+            <SwitcherItem key={pet.id} label={pet.name} selected={active === pet.id} onClick={() => onSelect(pet.id)}>
+              <PetAvatar pet={pet} decorative />
+            </SwitcherItem>
+          ))}
+        </div>
+        <button type="button" onClick={onAdd} aria-label="Add a pet" className="flex flex-col items-center gap-1.5 w-14">
           <span
             className="w-12 h-12 rounded-full flex items-center justify-center border border-dashed"
             style={{ borderColor: 'var(--color-slate-600)' }}
@@ -60,8 +63,7 @@ function SwitcherItem({
   return (
     <button
       type="button"
-      role="radio"
-      aria-checked={selected}
+      aria-pressed={selected}
       onClick={onClick}
       className="flex flex-col items-center gap-1.5 w-14"
     >

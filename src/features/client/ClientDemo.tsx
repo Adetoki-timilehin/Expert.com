@@ -84,6 +84,25 @@ function getInitialTopics(): TopicId[] {
   return saved.filter((id) => topicOptions.some((t) => t.id === id))
 }
 
+// A picked call time. It only counts as booked once paid for on the confirm screen.
+type BookedSlot = CallSlot & { confirmed?: boolean }
+
+const CALL_MINUTES = 30
+
+// A paid call stays ongoing until it would have ended, so it can still be joined after the start time
+function isLiveSlot(slot: BookedSlot, now: Date): boolean {
+  return Boolean(slot.confirmed) && slot.date.getTime() + CALL_MINUTES * 60_000 > now.getTime()
+}
+
+function readCallSlots(): BookedSlot[] {
+  try {
+    const saved = localStorage.getItem('specialist.client.callSlots')
+    if (!saved) return []
+    const parsed: BookedSlot[] = JSON.parse(saved)
+    return Array.isArray(parsed) ? parsed.map((s) => ({ ...s, date: new Date(s.date) })) : []
+  } catch { return [] }
+}
+
 // A follow-up reminder added when a consultation completes, kept so the completion screen
 // can still say what was added after a reload
 type FollowUpNote = { petName: string; title: string; dueDate: string }
@@ -103,6 +122,8 @@ type ClientDemoProps = {
   onShowConsultations?: () => void
   // Reopen an ongoing consultation at this screen instead of the saved one
   resumeScreen?: 'chat' | 'call-upcoming'
+  // Where Back from the resumed chat or call goes
+  resumeReturn?: 'home' | 'consultations'
 }
 
 export default function ClientDemo({
@@ -113,8 +134,25 @@ export default function ClientDemo({
   onConsultationSaved,
   onShowConsultations,
   resumeScreen,
+  resumeReturn,
 }: ClientDemoProps = {}) {
-  const [screen, setScreen] = useState<Screen>(() => (fresh ? 'landing' : resumeScreen ?? getInitialClientScreen()))
+  // A fresh start drops call times that were picked but never paid for
+  const [callSlots, setCallSlots] = useState<BookedSlot[]>(() => {
+    const slots = readCallSlots()
+    return fresh ? slots.filter((slot) => slot.confirmed) : slots
+  })
+  const [screen, setScreen] = useState<Screen>(() => {
+    if (fresh) return 'landing'
+    const initial = resumeScreen ?? getInitialClientScreen()
+    // A call screen with no call left to show (it has ended): go to the chat if there is one
+    if (initial === 'call-upcoming' && !callSlots.some((slot) => isLiveSlot(slot, new Date()))) {
+      const chatOngoing = localStorage.getItem('specialist.client.chatStarted') === 'true'
+        && localStorage.getItem('specialist.client.consultationComplete') !== 'true'
+      return chatOngoing ? 'chat' : 'landing'
+    }
+    return initial
+  })
+  const [returnTo] = useState(resumeReturn ?? null)
   // Profile pets the consultation is about; empty means "another pet" (species only)
   const [petIds, setPetIds] = useState<string[]>(() => readJson<string[]>('specialist.client.consultPets', []))
   // On a fresh start the landing ignores the last request and preselects the active pet
@@ -129,8 +167,8 @@ export default function ClientDemo({
   const [selectedTierId, setSelectedTierId] = useState<ExpertTierId>(() => {
     const saved = localStorage.getItem('specialist.client.tier') as ExpertTierId | null
     const savedScreen = localStorage.getItem('specialist.client.screen')
-    // Only restore saved tier if user is mid-flow (not starting fresh)
-    if (saved && savedScreen && savedScreen !== 'landing' && savedScreen !== 'intake') return saved
+    // Only restore saved tier if user is mid-flow (not starting fresh). A resumed one always is.
+    if (saved && (resumeScreen || (savedScreen && savedScreen !== 'landing' && savedScreen !== 'intake'))) return saved
     return recommendTierFor(getInitialTopics())
   })
   const [matchIndex, setMatchIndex] = useState(() => Number(localStorage.getItem('specialist.client.matchIndex')) || 0)
@@ -145,20 +183,17 @@ export default function ClientDemo({
   const [chatReturnScreen, setChatReturnScreen] = useState<'match' | 'history'>(
     () => resumeScreen === 'chat' || localStorage.getItem('specialist.client.chatReturn') === 'history' ? 'history' : 'match'
   )
-  const [callSlots, setCallSlots] = useState<CallSlot[]>(() => {
-    try {
-      const saved = localStorage.getItem('specialist.client.callSlots')
-      if (!saved) return []
-      const parsed: CallSlot[] = JSON.parse(saved)
-      return parsed.map((s) => ({ ...s, date: new Date(s.date) }))
-    } catch { return [] }
-  })
-  const [activeSlotId, setActiveSlotId] = useState<string | null>(null)
+  // Restored or resumed onto the call screen: that's the next paid call
+  const [activeSlotId, setActiveSlotId] = useState<string | null>(() =>
+    screen === 'call-upcoming'
+      ? [...callSlots].filter((slot) => isLiveSlot(slot, new Date())).sort((a, b) => a.date.getTime() - b.date.getTime())[0]?.id ?? null
+      : null
+  )
   const [callFromChat, setCallFromChat] = useState(false)
 
   const now = new Date()
   const upcomingSlots = callSlots
-    .filter((s) => s.date > now)
+    .filter((s) => isLiveSlot(s, now))
     .sort((a, b) => a.date.getTime() - b.date.getTime())
   const activeSlot =
     callSlots.find((s) => s.id === activeSlotId) ??
@@ -177,9 +212,12 @@ export default function ClientDemo({
     matchIndex,
   })
 
+  // Not saved while a fresh landing is showing: until the new request starts (its onNext),
+  // the saved state still belongs to any ongoing consultation
   useEffect(() => {
+    if (landingFresh) return
     localStorage.setItem('specialist.client.screen', screen)
-  }, [screen])
+  }, [screen, landingFresh])
 
   useEffect(() => {
     localStorage.setItem('specialist.client.species', speciesId ?? '')
@@ -227,7 +265,20 @@ export default function ClientDemo({
     if (screen === 'history' && onShowConsultations) onShowConsultations()
   }, [screen, onShowConsultations])
 
+  const goHome = onExit ?? (() => setScreen('landing'))
+
+  function startFresh() {
+    setLandingFresh(true)
+    setScreen('landing')
+  }
+
   function goBack() {
+    // Back from a resumed chat or call returns to where it was opened from
+    if (returnTo && (screen === 'chat' || screen === 'call-upcoming')) {
+      if (returnTo === 'home') goHome()
+      else showHistory()
+      return
+    }
     if (screen === 'chat') {
       if (chatReturnScreen === 'history') showHistory()
       else setScreen(chatReturnScreen)
@@ -257,8 +308,6 @@ export default function ClientDemo({
       onExit()
     }
   }
-
-  const goHome = onExit ?? (() => setScreen('landing'))
 
   // Saves the finished consultation and its follow-up reminders (through the caller)
   function saveCompleted(completedFormat: ConsultFormat) {
@@ -406,7 +455,8 @@ export default function ClientDemo({
             fromChat={callFromChat}
             onSelect={(slot) => {
               setActiveSlotId(slot.id)
-              setCallSlots((prev) => [...prev.filter((s) => s.id !== slot.id), slot])
+              // Earlier unpaid picks are dropped; paid calls stay
+              setCallSlots((prev) => [...prev.filter((s) => s.confirmed && s.id !== slot.id), slot])
               setScreen('call-confirm')
             }}
           />
@@ -417,7 +467,11 @@ export default function ClientDemo({
             tierId={selectedTierId}
             slot={activeSlot}
             fromChat={callFromChat}
-            onNext={() => setScreen('call-upcoming')}
+            onNext={() => {
+              const paidId = activeSlot.id
+              setCallSlots((prev) => prev.map((s) => (s.id === paidId ? { ...s, confirmed: true } : s)))
+              setScreen('call-upcoming')
+            }}
           />
         )}
         {screen === 'call-upcoming' && activeSlot && (
@@ -427,7 +481,10 @@ export default function ClientDemo({
             slot={activeSlot}
             pets={selectedPets}
             speciesId={effectiveSpecies}
-            onJoin={() => setScreen('call-active')}
+            onJoin={() => {
+              setActiveSlotId(activeSlot.id)
+              setScreen('call-active')
+            }}
           />
         )}
         {screen === 'call-active' && (
@@ -438,10 +495,10 @@ export default function ClientDemo({
             speciesId={effectiveSpecies}
             onComplete={() => {
               saveCompleted('call')
-              if (activeSlotId) {
-                setCallSlots((prev) => prev.filter((s) => s.id !== activeSlotId))
-                setActiveSlotId(null)
-              }
+              // By id from activeSlot, which also covers a call resumed or restored after a reload
+              const endedId = activeSlot?.id
+              if (endedId) setCallSlots((prev) => prev.filter((s) => s.id !== endedId))
+              setActiveSlotId(null)
               setScreen('call-complete')
             }}
           />
@@ -460,7 +517,7 @@ export default function ClientDemo({
             followUpNotes={followUpNotes}
             tierId={selectedTierId}
             onHistory={showHistory}
-            onHome={() => setScreen('landing')}
+            onHome={startFresh}
           />
         )}
         {screen === 'history' && (
@@ -478,7 +535,7 @@ export default function ClientDemo({
               setScreen('chat')
             }}
             onViewCall={(slotId) => { setActiveSlotId(slotId); setScreen('call-upcoming') }}
-            onNewRequest={() => setScreen('landing')}
+            onNewRequest={startFresh}
           />
         )}
       </div>
@@ -622,7 +679,7 @@ function LandingScreen({
           <div className="flex flex-wrap gap-4">
             {pets.map((pet) => (
               <PetChoice key={pet.id} label={pet.name} selected={petIds.includes(pet.id)} onClick={() => togglePet(pet.id)}>
-                <PetAvatar pet={pet} />
+                <PetAvatar pet={pet} decorative />
               </PetChoice>
             ))}
             <PetChoice label="Another pet" selected={otherPet} onClick={chooseOtherPet}>
@@ -1992,7 +2049,6 @@ function ConsultationHistoryScreen({
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
       <div className="pt-2 pb-7">
-        <p className="text-[11px] uppercase tracking-wide font-medium text-[var(--color-slate-600)]">Client workspace</p>
         <h2 className="font-display text-[30px] text-[var(--color-slate-100)]">Consultations</h2>
       </div>
 

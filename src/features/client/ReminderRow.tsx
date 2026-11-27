@@ -29,7 +29,8 @@ export default function ReminderRow({
 
   return (
     <div className="flex items-center gap-3 py-3">
-      {pet && <PetAvatar pet={pet} size="sm" />}
+      {/* The name is shown in the meta line when there is one */}
+      {pet && <PetAvatar pet={pet} size="sm" decorative={showMeta} />}
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-semibold leading-snug text-[var(--color-slate-100)]">
           {reminder.title}
