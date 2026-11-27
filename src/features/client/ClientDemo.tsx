@@ -122,8 +122,8 @@ type ClientDemoProps = {
   onShowConsultations?: () => void
   // Reopen an ongoing consultation at this screen instead of the saved one
   resumeScreen?: 'chat' | 'call-upcoming'
-  // Where Back from the resumed chat or call goes
-  resumeReturn?: 'home' | 'consultations'
+  // Back from the resumed chat or call (returns to wherever it was reopened from)
+  onResumeBack?: () => void
 }
 
 export default function ClientDemo({
@@ -134,7 +134,7 @@ export default function ClientDemo({
   onConsultationSaved,
   onShowConsultations,
   resumeScreen,
-  resumeReturn,
+  onResumeBack,
 }: ClientDemoProps = {}) {
   // A fresh start drops call times that were picked but never paid for
   const [callSlots, setCallSlots] = useState<BookedSlot[]>(() => {
@@ -152,7 +152,7 @@ export default function ClientDemo({
     }
     return initial
   })
-  const [returnTo] = useState(resumeReturn ?? null)
+  const [resumed] = useState(Boolean(resumeScreen))
   // Profile pets the consultation is about; empty means "another pet" (species only)
   const [petIds, setPetIds] = useState<string[]>(() => readJson<string[]>('specialist.client.consultPets', []))
   // On a fresh start the landing ignores the last request and preselects the active pet
@@ -274,9 +274,8 @@ export default function ClientDemo({
 
   function goBack() {
     // Back from a resumed chat or call returns to where it was opened from
-    if (returnTo && (screen === 'chat' || screen === 'call-upcoming')) {
-      if (returnTo === 'home') goHome()
-      else showHistory()
+    if (resumed && onResumeBack && (screen === 'chat' || screen === 'call-upcoming')) {
+      onResumeBack()
       return
     }
     if (screen === 'chat') {

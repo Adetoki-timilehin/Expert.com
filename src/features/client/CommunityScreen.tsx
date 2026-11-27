@@ -13,7 +13,7 @@ export default function CommunityScreen({
 }: {
   items: FeedItem[]
   filter: FeedFilter
-  // Species shown under "Your pets": the selected pet's, or the household's
+  // Species shown under "Your pets": every pet in the household
   yourSpecies: SpeciesId[]
   onFilterChange: (filter: FeedFilter) => void
   onOpenPost: (id: string) => void

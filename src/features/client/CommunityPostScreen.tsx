@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { lowestPrice } from '../../data/pets'
 import { agoLabel, findExpert, petLine, type FeedItem } from '../../data/community'
-import { AccentBtn, ExpertPhoto, SectionLabel, TierBadge } from './ClientAtoms'
+import { AccentBtn, ExpertPhoto, SectionLabel, Sheet, TierBadge } from './ClientAtoms'
 import { PostAvatar, TopicTags } from './CommunityCard'
 
 export default function CommunityPostScreen({
@@ -8,14 +9,18 @@ export default function CommunityPostScreen({
   helpful,
   onToggleHelpful,
   onAskExpert,
+  onDelete,
 }: {
   item: FeedItem
   // Ids of answers the owner marked helpful
   helpful: string[]
   onToggleHelpful: (answerId: string) => void
   onAskExpert: () => void
+  // Own questions only
+  onDelete?: () => void
 }) {
   const { post } = item
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const askLabel = `Ask an expert privately · from £${lowestPrice()}`
 
   return (
@@ -46,12 +51,41 @@ export default function CommunityPostScreen({
           {/* Scripted demo: no answer ever arrives */}
           <div className="rounded-3xl p-4 mb-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
             <p className="text-[13px] font-semibold text-[var(--color-slate-100)]">Waiting for an expert</p>
-            <p className="text-[12px] mt-0.5 text-[var(--color-slate-400)]">Experts usually answer within a day</p>
+            <p className="text-[12px] mt-0.5 text-[var(--color-slate-400)]">Answers will appear here.</p>
           </div>
           <div className="rounded-3xl p-4 mb-4 bg-[var(--color-accent-soft)]">
             <p className="text-[13px] font-semibold mb-3 text-[var(--color-slate-100)]">Want an answer now?</p>
             <AccentBtn onClick={onAskExpert}>{askLabel}</AccentBtn>
           </div>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="w-full min-h-11 rounded-2xl text-[12px] font-semibold text-[var(--color-slate-400)]"
+            >
+              Delete question
+            </button>
+          )}
+          {confirmDelete && onDelete && (
+            <Sheet label="Delete this question?" onClose={() => setConfirmDelete(false)}>
+              <p className="text-[15px] leading-snug font-semibold mb-2 text-[var(--color-slate-100)]">Delete this question?</p>
+              <p className="text-[13px] leading-relaxed mb-6 text-[var(--color-slate-400)]">It will be removed from the community.</p>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="w-full min-h-12 mb-3 rounded-2xl border text-[13px] font-semibold border-[var(--color-slate-700)] bg-[var(--color-slate-900)] text-[var(--color-slate-200)]"
+              >
+                Keep it
+              </button>
+              <button
+                type="button"
+                onClick={onDelete}
+                className="w-full min-h-12 rounded-2xl text-[13px] font-semibold text-white bg-[var(--color-slate-100)]"
+              >
+                Delete question
+              </button>
+            </Sheet>
+          )}
         </>
       ) : (
         <>

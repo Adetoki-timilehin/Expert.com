@@ -86,7 +86,7 @@ export default function ClientApp() {
   const [flowOpen, setFlowOpen] = useState(() => localStorage.getItem(FLOW_OPEN_KEY) === 'true')
   const [flowFresh, setFlowFresh] = useState(false)
   const [flowResume, setFlowResume] = useState<'chat' | 'call-upcoming' | undefined>(undefined)
-  const [flowReturn, setFlowReturn] = useState<'home' | 'consultations' | undefined>(undefined)
+  const [flowReturn, setFlowReturn] = useState<ClientTab | undefined>(undefined)
   // "Ask an expert" while one is ongoing asks first (one consultation at a time in the demo)
   const [confirmNew, setConfirmNew] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -117,11 +117,13 @@ export default function ClientApp() {
   // Read from the flow's saved state; recomputed whenever the app renders with the flow closed
   const ongoing = flowOpen ? null : readOngoingConsultation()
 
-  const yourSpecies = yourPetsSpecies(pets, resolvedActivePet)
+  // Community's "Your pets" is the whole household; Home's section follows the selected pet
+  const householdSpecies = yourPetsSpecies(pets, 'all')
+  const homeSpecies = yourPetsSpecies(pets, resolvedActivePet)
   const feed = buildFeed(ownQuestions, pets)
   // With no pets there is no "Your pets" filter
-  const feedFilter: FeedFilter = communityFilter === 'yours' && yourSpecies.length === 0 ? 'all' : communityFilter
-  const homeCommunity = filterFeed(feed.filter((item) => !item.own), yourSpecies.length > 0 ? 'yours' : 'all', yourSpecies).slice(0, 2)
+  const feedFilter: FeedFilter = communityFilter === 'yours' && householdSpecies.length === 0 ? 'all' : communityFilter
+  const homeCommunity = filterFeed(feed.filter((item) => !item.own), homeSpecies.length > 0 ? 'yours' : 'all', homeSpecies).slice(0, 2)
 
   const view = stack[stack.length - 1] ?? null
   const showTabs = !view || VIEWS_WITH_TABS.includes(view.kind)
@@ -153,7 +155,7 @@ export default function ClientApp() {
   }
 
   // `from` is where Back from the resumed chat or call returns to
-  function resumeFlow(from: 'home' | 'consultations') {
+  function resumeFlow(from: ClientTab) {
     if (!ongoing) return
     setConfirmNew(false)
     setFlowFresh(false)
@@ -183,6 +185,12 @@ export default function ClientApp() {
     setCommunityFilter('yours')
     pop()
     setToast('Question posted')
+  }
+
+  function deleteQuestion(id: string) {
+    setOwnQuestions((current) => current.filter((question) => question.id !== id))
+    pop()
+    setToast('Question deleted')
   }
 
   function toggleHelpful(answerId: string) {
@@ -227,7 +235,7 @@ export default function ClientApp() {
       <ClientDemo
         fresh={flowFresh}
         resumeScreen={flowResume}
-        resumeReturn={flowReturn}
+        onResumeBack={flowReturn ? () => closeFlow(flowReturn) : undefined}
         pets={pets}
         activePet={resolvedActivePet}
         onExit={() => closeFlow('home')}
@@ -269,7 +277,15 @@ export default function ClientApp() {
     content = consultation ? <ConsultationDetailScreen consultation={consultation} pets={pets} /> : null
   } else if (view?.kind === 'post') {
     const item = feed.find((i) => i.post.id === view.id)
-    content = item ? <CommunityPostScreen item={item} helpful={helpful} onToggleHelpful={toggleHelpful} onAskExpert={askExpert} /> : null
+    content = item ? (
+      <CommunityPostScreen
+        item={item}
+        helpful={helpful}
+        onToggleHelpful={toggleHelpful}
+        onAskExpert={askExpert}
+        onDelete={item.own ? () => deleteQuestion(item.post.id) : undefined}
+      />
+    ) : null
   } else if (view?.kind === 'ask-community') {
     content = (
       <AskCommunityScreen
@@ -283,7 +299,7 @@ export default function ClientApp() {
       <CommunityScreen
         items={feed}
         filter={feedFilter}
-        yourSpecies={yourSpecies}
+        yourSpecies={householdSpecies}
         onFilterChange={setCommunityFilter}
         onOpenPost={(id) => push({ kind: 'post', id })}
         onAsk={() => push({ kind: 'ask-community' })}
@@ -320,7 +336,11 @@ export default function ClientApp() {
         ongoing={ongoing}
         onOpenOngoing={() => resumeFlow('home')}
         communityItems={homeCommunity}
-        onOpenPost={(id) => push({ kind: 'post', id })}
+        // Posts belong to Community, so open them there (Back returns to the feed)
+        onOpenPost={(id) => {
+          setTab('community')
+          setStack([{ kind: 'post', id }])
+        }}
         onSeeCommunity={() => {
           // Match what Home showed
           setCommunityFilter('yours')
@@ -359,7 +379,7 @@ export default function ClientApp() {
             <p className="text-[13px] leading-relaxed mb-6 text-[var(--color-slate-400)]">
               In this demo you can only have one at a time. Start a new one?
             </p>
-            <AccentBtn onClick={() => resumeFlow(tab === 'consultations' ? 'consultations' : 'home')} className="mb-3">Go to current</AccentBtn>
+            <AccentBtn onClick={() => resumeFlow(tab)} className="mb-3">Go to current</AccentBtn>
             <button
               type="button"
               onClick={openFlow}
@@ -402,7 +422,8 @@ const TAB_ICONS: Record<ClientTab, ReactNode> = {
 function ClientTabs({ current, onSelect }: { current: ClientTab; onSelect: (tab: ClientTab) => void }) {
   return (
     <nav
-      className="absolute left-3 right-3 bottom-3 flex gap-1 p-1.5 rounded-full border shadow-lg"
+      // Tighter than the expert bar so "Consultations" clears the pill's curve at 360px
+      className="absolute left-2 right-2 bottom-3 flex gap-0.5 p-1 rounded-full border shadow-lg"
       style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
       aria-label="Peasy"
     >
@@ -414,7 +435,7 @@ function ClientTabs({ current, onSelect }: { current: ClientTab; onSelect: (tab:
             type="button"
             onClick={() => onSelect(tab.id)}
             aria-current={active ? 'page' : undefined}
-            className="flex-1 min-w-0 min-h-12 py-1.5 rounded-full text-[10px] font-semibold transition-colors flex flex-col items-center justify-center gap-0.5"
+            className={`${tab.id === 'consultations' ? 'flex-[1.3]' : 'flex-1'} min-w-0 min-h-12 py-1.5 rounded-full text-[10px] font-semibold transition-colors flex flex-col items-center justify-center gap-0.5`}
             style={{
               color: active ? 'var(--color-accent-text)' : 'var(--color-slate-400)',
               background: active ? 'var(--color-accent-soft)' : 'transparent',

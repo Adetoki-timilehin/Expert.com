@@ -59,7 +59,7 @@ export default function CommunityCard({ item, onOpen, compact = false }: { item:
               Your question
             </span>
           )}
-          <span className="block text-[14px] font-semibold leading-snug text-[var(--color-slate-100)]">{post.title}</span>
+          <span className="block text-[14px] font-semibold leading-snug line-clamp-2 text-[var(--color-slate-100)]">{post.title}</span>
           <span className="block text-[11px] mt-0.5 text-[var(--color-slate-400)]">
             {petLine(post) || agoLabel(post.postedAt)}
           </span>

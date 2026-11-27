@@ -134,13 +134,18 @@ export default function AskCommunityScreen({
       <p className="text-[11px] leading-relaxed mb-3 text-[var(--color-slate-400)]">
         Your question will be public. Don't include your name, address or phone number.
       </p>
-      <AccentBtn
-        onClick={() => ready && onPost({ title: title.trim(), details: details.trim(), petId, topics })}
-        disabled={!ready}
-        className="mt-auto"
-      >
-        Post question
-      </AccentBtn>
+      {/* While it's an emergency the only action is getting help, not posting */}
+      {emergency ? (
+        <AccentBtn onClick={() => setShowEmergencyCard(true)} className="mt-auto">Get help now</AccentBtn>
+      ) : (
+        <AccentBtn
+          onClick={() => ready && onPost({ title: title.trim(), details: details.trim(), petId, topics })}
+          disabled={!ready}
+          className="mt-auto"
+        >
+          Post question
+        </AccentBtn>
+      )}
     </div>
   )
 }
