@@ -20,7 +20,7 @@ export type PetCard = {
   profileUpdatedAgo?: string
 }
 
-// Keyed by request id
+// Keyed by request id (or call id for the seeded calls)
 export const PET_CARDS: Record<string, PetCard> = {
   'req-1': {
     name: 'Rufus',
@@ -77,6 +77,33 @@ export const PET_CARDS: Record<string, PetCard> = {
     vaccinations: 'Boosters up to date, last check-up and vaccination 3 weeks ago',
     vetPractice: 'Ashcombe Road Veterinary Clinic',
     profileUpdatedAgo: '3 weeks ago',
+  },
+  // Seeded calls: profile basics only, nothing clinical
+  'call-1': {
+    name: 'Biscuit',
+    species: 'dog',
+    breed: 'Cockapoo',
+    sex: 'male',
+    age: '3 years',
+    weightKg: 9,
+    neutered: true,
+    conditions: [],
+    medications: [],
+    vetPractice: 'Elmfield Veterinary Practice',
+    profileUpdatedAgo: '2 months ago',
+  },
+  'call-2': {
+    name: 'Smudge',
+    species: 'cat',
+    breed: 'Domestic shorthair (grey)',
+    sex: 'female',
+    age: '16 years',
+    weightKg: 4.1,
+    neutered: true,
+    conditions: [],
+    medications: [],
+    vetPractice: 'Northgate Animal Clinic',
+    profileUpdatedAgo: '6 weeks ago',
   },
 }
 

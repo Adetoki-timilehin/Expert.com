@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
 import { tiers } from '../../data/tiers'
@@ -78,6 +79,8 @@ type Activity = {
   detail: string
   when: string
   target: ActivityTarget
+  // A reminder for this call or chat id, hidden once it is completed
+  hideWhenCompleted?: string
 }
 
 type HistoryItem = {
@@ -197,9 +200,10 @@ const ACTIVITY: Activity[] = [
     group: 'Today',
     icon: 'call',
     title: 'Call with Emma R. tomorrow at 2:30 PM',
-    detail: 'Reactivity on walks · 45 min',
+    detail: 'Reactivity on walks · 30 min',
     when: '1 hr ago',
     target: { kind: 'calls' },
+    hideWhenCompleted: 'call-1',
   },
   {
     id: 'n-helpful-seeded',
@@ -230,7 +234,7 @@ const DUMMY_CALLS: DummyCall[] = [
     topic: 'Reactivity on walks',
     day: 'Tomorrow',
     time: '2:30 PM',
-    duration: '45 min',
+    duration: '30 min',
     payout: SENIOR_CALL_PAYOUT,
     startsInHours: 28,
   },
@@ -263,7 +267,7 @@ const HISTORY_ITEMS: HistoryItem[] = [
     id: 'h-2',
     tag: 'Cat · Illness',
     querySnippet: 'Vomiting after eating, and when to see a vet',
-    payout: 32,
+    payout: SENIOR_CALL_PAYOUT,
     daysAgo: 9,
     rating: 5,
     review: 'Very clear about what to watch for and when to book in. Exactly the guidance I needed.',
@@ -680,41 +684,74 @@ function shortAge(age: string) {
   return age.replace(/ years?$/, (m) => (m === ' year' ? ' yr' : ' yrs')).replace(/ months?$/, (m) => (m === ' month' ? ' mth' : ' mths'))
 }
 
+// "Heart murmur +1 · on medication": the first condition, a count of the rest, and
+// whether any medication is listed
+function petFlag(pet: PetCard) {
+  const conditions = pet.conditions ?? []
+  const parts = [
+    conditions.length > 0 ? conditions[0].replace(/\s*\(.*\)$/, '').replace(/,.*$/, '') + (conditions.length > 1 ? ` +${conditions.length - 1}` : '') : null,
+    pet.medications?.length ? 'on medication' : null,
+  ]
+  return parts.filter(Boolean).join(' · ')
+}
+
 function PetCardView({ pet, defaultOpen = false }: { pet: PetCard; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   const hasProfile = pet.profileUpdatedAgo !== undefined
   // The colour note in brackets is left to the details
-  const line = [pet.name, pet.breed.replace(/\s*\(.*\)$/, ''), shortAge(pet.age), pet.weightKg ? `${pet.weightKg} kg` : null]
-    .filter(Boolean)
-    .join(' · ')
+  const breed = pet.breed.replace(/\s*\(.*\)$/, '')
+  const rest = [shortAge(pet.age), pet.weightKg ? `${pet.weightKg} kg` : null].filter(Boolean).join(' · ')
+  const flag = petFlag(pet)
+  const summary = [pet.name, breed, rest, flag].filter(Boolean).join(' · ')
+  // One row: the breed truncates first, then the flag
+  const line = (
+    <span className="flex-1 min-w-0 flex items-baseline gap-1 text-[11px] whitespace-nowrap overflow-hidden" aria-hidden={hasProfile || undefined}>
+      <span className="flex-shrink-0 font-semibold" style={{ color: 'var(--color-slate-100)' }}>{pet.name}</span>
+      <span className="min-w-0 truncate" style={{ color: 'var(--color-slate-400)', flexShrink: 1000 }}>· {breed}</span>
+      <span className="flex-shrink-0" style={{ color: 'var(--color-slate-400)' }}>· {rest}</span>
+      {flag && <span className="min-w-0 truncate font-semibold" style={{ color: 'var(--color-accent-text)' }}>· {flag}</span>}
+    </span>
+  )
+  const avatar = (
+    <span
+      aria-hidden="true"
+      className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold flex-shrink-0"
+      style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+    >
+      {pet.name[0]}
+    </span>
+  )
+  const box = { background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }
+
+  // Community posts carry no profile, so there is nothing to open
+  if (!hasProfile) {
+    return (
+      <div className="rounded-xl border min-h-9 px-2 py-1.5 flex items-center gap-2" style={box}>
+        {avatar}
+        {line}
+      </div>
+    )
+  }
+
   return (
-    <div className="rounded-xl border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
+    <div className="rounded-xl border" style={box}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-expanded={hasProfile ? open : undefined}
-        aria-label={hasProfile ? `${line}. ${open ? 'Hide' : 'Show'} pet details` : undefined}
-        disabled={!hasProfile}
+        aria-expanded={open}
+        aria-label={`${summary}. ${open ? 'Hide' : 'Show'} pet details`}
         className="w-full min-h-9 px-2 py-1.5 flex items-center gap-2 text-left"
       >
-        <span
-          aria-hidden="true"
-          className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold flex-shrink-0"
-          style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+        {avatar}
+        {line}
+        <svg
+          width="12" height="12" viewBox="0 0 10 10" fill="none" aria-hidden="true"
+          className={`flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
         >
-          {pet.name[0]}
-        </span>
-        <span className="flex-1 min-w-0 text-[11px] font-semibold truncate" style={{ color: 'var(--color-slate-100)' }}>{line}</span>
-        {hasProfile && (
-          <svg
-            width="12" height="12" viewBox="0 0 10 10" fill="none" aria-hidden="true"
-            className={`flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-          >
-            <path d="M2 4l3 3 3-3" stroke="var(--color-slate-400)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        )}
+          <path d="M2 4l3 3 3-3" stroke="var(--color-slate-400)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
-      {open && hasProfile && (
+      {open && (
         <div className="px-3 pb-3 border-t animate-fade-in" style={{ borderColor: 'var(--color-slate-700)' }}>
           <div className="pt-2.5 space-y-1.5">
             <PetRow label="Breed" value={pet.breed} />
@@ -917,11 +954,13 @@ function ActiveConsultationCard({ consultation, onOpen }: { consultation: Consul
 function RequestCard({
   request,
   acceptLabel,
+  acceptDisabled = false,
   onAccept,
   onDecline,
 }: {
   request: DummyRequest
   acceptLabel: string
+  acceptDisabled?: boolean
   onAccept: () => void
   onDecline?: () => void
 }) {
@@ -994,7 +1033,8 @@ function RequestCard({
         <button
           type="button"
           onClick={onAccept}
-          className="flex-1 min-h-11 rounded-2xl text-white text-[12px] font-semibold"
+          disabled={acceptDisabled}
+          className="flex-1 min-h-11 rounded-2xl text-white text-[12px] font-semibold disabled:opacity-40"
           style={{ background: 'var(--color-accent)' }}
         >
           {acceptLabel}
@@ -1233,6 +1273,7 @@ function PoolRow({
 }
 
 function NotificationsScreen({
+  activity,
   openCount,
   hiddenOpenCount,
   questionCount,
@@ -1241,6 +1282,7 @@ function NotificationsScreen({
   onOpenQuestions,
   onSelect,
 }: {
+  activity: Activity[]
   openCount: number
   hiddenOpenCount: number
   questionCount: number
@@ -1279,7 +1321,7 @@ function NotificationsScreen({
       </div>
 
       {groups.map((group) => {
-        const items = ACTIVITY.filter((a) => a.group === group)
+        const items = activity.filter((a) => a.group === group)
         if (items.length === 0) return null
         return (
           <section key={group} className="mb-6">
@@ -1323,11 +1365,13 @@ function NotificationsScreen({
 
 function OpenRequestsScreen({
   requests,
+  available,
   hiddenCount,
   onTake,
   onGoProfile,
 }: {
   requests: DummyRequest[]
+  available: boolean
   hiddenCount: number
   onTake: (request: DummyRequest) => void
   onGoProfile: () => void
@@ -1335,6 +1379,13 @@ function OpenRequestsScreen({
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 animate-fade-in">
       <PageTitle note="Requests no expert has picked up yet. Anyone eligible can take one.">Open requests</PageTitle>
+
+      {!available && requests.length > 0 && (
+        <div className="rounded-2xl p-4 mb-4" style={{ background: 'var(--color-slate-800)' }}>
+          <p className="text-[11px] font-semibold" style={{ color: 'var(--color-slate-200)' }}>Go available to take open requests</p>
+          <p className="text-[10px] leading-relaxed mt-1" style={{ color: 'var(--color-slate-400)' }}>Availability is on Home.</p>
+        </div>
+      )}
 
       {hiddenCount > 0 && (
         <div className="rounded-2xl p-4 mb-4" style={{ background: 'var(--color-slate-800)' }}>
@@ -1363,7 +1414,7 @@ function OpenRequestsScreen({
 
       <div className="space-y-3">
         {requests.map((req) => (
-          <RequestCard key={req.id} request={req} acceptLabel="Take request" onAccept={() => onTake(req)} />
+          <RequestCard key={req.id} request={req} acceptLabel="Take request" acceptDisabled={!available} onAccept={() => onTake(req)} />
         ))}
       </div>
     </div>
@@ -1649,18 +1700,44 @@ function CaseBriefDrawer({
   onShowFact?: (quote: string) => void
   onInsertRule?: (rule: BriefRule) => void
 }) {
-  return (
-    <div className="absolute inset-0 z-20 flex flex-col justify-end animate-fade-in">
-      <button
-        type="button"
-        aria-label="Close case brief"
-        onClick={onClose}
-        className="absolute inset-0"
-        style={{ background: 'rgba(0,0,0,0.45)' }}
-      />
+  // Same pattern as the client demo's sheet: portalled over the whole app frame, focus
+  // moves in, Escape closes, the rest of the frame is inert, and focus returns on close
+  const [frame] = useState(() => document.querySelector<HTMLElement>('[data-app-frame]'))
+  const containerRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const background = frame
+      ? Array.from(frame.children).filter((el) => el !== containerRef.current && !el.hasAttribute('inert'))
+      : []
+    background.forEach((el) => el.setAttribute('inert', ''))
+    panelRef.current?.querySelector<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')?.focus()
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onCloseRef.current()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      background.forEach((el) => el.removeAttribute('inert'))
+      trigger?.focus()
+    }
+  }, [frame])
+
+  const drawer = (
+    <div
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Case brief"
+      className="absolute inset-0 z-30 flex flex-col justify-end animate-fade-in"
+    >
+      {/* Click-away; Escape is the keyboard route */}
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.45)' }} />
       <div
-        role="dialog"
-        aria-label="Case brief"
+        ref={panelRef}
         className="relative max-h-[85%] flex flex-col rounded-t-2xl border-t"
         style={{ background: 'var(--color-ground-base)', borderColor: 'var(--color-slate-700)' }}
       >
@@ -1756,6 +1833,7 @@ function CaseBriefDrawer({
       </div>
     </div>
   )
+  return frame ? createPortal(drawer, frame) : drawer
 }
 
 function ConsultationScreen({
@@ -2040,17 +2118,19 @@ function CallsScreen({
               <p className="text-[10px] font-semibold uppercase tracking-wide mb-3" style={{ color: 'var(--color-accent-text)' }}>Just accepted</p>
             )}
 
-            {call.requestId && (
+            {PET_CARDS[call.id] && (
               <div className="mb-3 space-y-2">
-                <PetCardView pet={PET_CARDS[call.requestId]} />
-                <button
-                  type="button"
-                  onClick={() => onOpenBrief(call.requestId!)}
-                  className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
-                  style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
-                >
-                  Read the case brief
-                </button>
+                <PetCardView pet={PET_CARDS[call.id]} />
+                {call.requestId && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBrief(call.requestId!)}
+                    className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
+                    style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
+                  >
+                    Read the case brief
+                  </button>
+                )}
               </div>
             )}
 
@@ -2122,18 +2202,20 @@ function CallActiveScreen({
       <p className="font-display text-[36px] mb-1" style={{ color: 'var(--color-slate-100)' }}>
         {mins}:{secs}
       </p>
-      <p className={`text-[10px] ${call.requestId ? 'mb-4' : 'mb-10'}`} style={{ color: 'var(--color-accent-text)' }}>Call in progress · Encrypted</p>
-      {call.requestId && (
+      <p className={`text-[10px] ${PET_CARDS[call.id] ? 'mb-4' : 'mb-10'}`} style={{ color: 'var(--color-accent-text)' }}>Call in progress · Encrypted</p>
+      {PET_CARDS[call.id] && (
         <div className="w-full mb-8 space-y-2 text-left">
-          <PetCardView pet={PET_CARDS[call.requestId]} />
-          <button
-            type="button"
-            onClick={() => onOpenBrief(call.requestId!)}
-            className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
-            style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
-          >
-            Case brief
-          </button>
+          <PetCardView pet={PET_CARDS[call.id]} />
+          {call.requestId && (
+            <button
+              type="button"
+              onClick={() => onOpenBrief(call.requestId!)}
+              className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
+              style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
+            >
+              Case brief
+            </button>
+          )}
         </div>
       )}
 
@@ -2283,7 +2365,7 @@ function ProfileScreen({
           <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>Also offer me lower-tier requests</p>
           <p className="text-[10px] mt-1 leading-relaxed" style={{ color: 'var(--color-slate-400)' }}>
             {crossTier
-              ? 'You may be offered requests booked below your tier, and see them in open requests. Payout follows the tier booked.'
+              ? "You'll also see requests booked below your tier in Open requests. Payout follows the tier booked."
               : hiddenCount > 0
                 ? `Off. ${hiddenCount} lower-tier ${hiddenCount === 1 ? 'request is' : 'requests are'} hidden. Payout follows the tier booked.`
                 : 'Off. You only see requests booked at your tier.'}
@@ -2299,7 +2381,7 @@ function ProfileScreen({
           <Row label="Chat (Senior VP)" value="£32.00 per session" />
           <Row label="Call (Senior VP)" value={`£${SENIOR_CALL_PAYOUT.toFixed(2)} per call`} />
           <div className="h-px my-2" style={{ background: 'var(--color-slate-700)' }} />
-          <Row label="Platform fee" value="28% of client price" />
+          <Row label="Platform fee" value="About 30% of the client price" />
         </div>
       </div>
 
@@ -2467,6 +2549,8 @@ export default function ExpertDashboard() {
   const [openConsultationId, setOpenConsultationId] = useState<string | null>(null)
   // Where Back from a chat goes (the tab or page it was opened from)
   const [chatReturn, setChatReturn] = useState<ExpertScreen>('chats')
+  // Set when Profile is opened from Open requests, so Back returns there
+  const [profileReturn, setProfileReturn] = useState<ExpertScreen | null>(null)
   const [completedPayout, setCompletedPayout] = useState<number | null>(null)
   const [activeCalls, setActiveCalls] = useState<DummyCall[]>(initial.calls)
   const [activeCallId, setActiveCallId] = useState<string | null>(null)
@@ -2507,7 +2591,10 @@ export default function ExpertDashboard() {
   // Lower-tier bookings are only shown to experts who opted in
   const visibleOpenRequests = crossTier ? openRequests : openRequests.filter((r) => r.tier === EXPERT.tier)
   const hiddenCount = openRequests.length - visibleOpenRequests.length
-  const unseenNotifications = ACTIVITY.some((a) => !seenNotifications.includes(a.id))
+  const activity = ACTIVITY.filter(
+    (a) => !a.hideWhenCompleted || !requestRecords.some((r) => r.id === a.hideWhenCompleted && r.status === 'completed')
+  )
+  const unseenNotifications = activity.some((a) => !seenNotifications.includes(a.id))
   const sortedCalls = activeCalls.slice().sort((a, b) => a.startsInHours - b.startsInHours)
   const openQuestions = COMMUNITY_QUESTIONS.filter((q) => !answers.some((a) => a.questionId === q.id))
   const allAnswers = [...answers, ...SEEDED_ANSWERS]
@@ -2527,8 +2614,9 @@ export default function ExpertDashboard() {
     if (screen === 'open-requests') { setScreen('notifications'); return }
     if (screen === 'community') { setScreen('notifications'); return }
     if (screen === 'question') { setScreen('community'); return }
-    if (screen === 'consultation') { setScreen(chatReturn); return }
+    if (screen === 'consultation') { setCompletedPayout(null); setScreen(chatReturn); return }
     if (screen === 'call-active') { setScreen('calls'); return }
+    if (screen === 'profile' && profileReturn) { setScreen(profileReturn); setProfileReturn(null); return }
     navigate('/expert')
   }
 
@@ -2545,6 +2633,7 @@ export default function ExpertDashboard() {
   }
 
   function handleOpenConsultation(id: string, from: ExpertScreen = 'chats') {
+    setCompletedPayout(null)
     setOpenConsultationId(id)
     setChatReturn(from)
     updateConsultation(id, () => ({ unread: false }))
@@ -2552,8 +2641,8 @@ export default function ExpertDashboard() {
   }
 
   function handleOpenNotifications() {
-    setFreshNotifications(ACTIVITY.filter((a) => !seenNotifications.includes(a.id)).map((a) => a.id))
-    setSeenNotifications(ACTIVITY.map((a) => a.id))
+    setFreshNotifications(activity.filter((a) => !seenNotifications.includes(a.id)).map((a) => a.id))
+    setSeenNotifications((prev) => [...new Set([...prev, ...activity.map((a) => a.id)])])
     setScreen('notifications')
   }
 
@@ -2692,6 +2781,7 @@ export default function ExpertDashboard() {
 
         {screen === 'notifications' && (
           <NotificationsScreen
+            activity={activity}
             openCount={visibleOpenRequests.length}
             hiddenOpenCount={hiddenCount}
             questionCount={openQuestions.length}
@@ -2705,9 +2795,10 @@ export default function ExpertDashboard() {
         {screen === 'open-requests' && (
           <OpenRequestsScreen
             requests={visibleOpenRequests}
+            available={available}
             hiddenCount={hiddenCount}
             onTake={(req) => handleAcceptRequest(req, 'open-requests')}
-            onGoProfile={() => setScreen('profile')}
+            onGoProfile={() => { setProfileReturn('open-requests'); setScreen('profile') }}
           />
         )}
 
@@ -2785,7 +2876,7 @@ export default function ExpertDashboard() {
           <WorkspaceTabs
             current={screen}
             unreadChats={consultations.filter((c) => c.unread).length}
-            onSelect={setScreen}
+            onSelect={(next) => { setProfileReturn(null); setScreen(next) }}
           />
         )}
       </main>
