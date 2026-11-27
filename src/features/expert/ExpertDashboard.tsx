@@ -9,6 +9,7 @@ import {
   PET_CARDS,
   SEEDED_ANSWERS,
   petLine,
+  relativeTime,
   type CommunityQuestion,
   type PetCard,
   type PublishedAnswer,
@@ -668,64 +669,62 @@ function Row({ label, value }: { label: string; value: string }) {
 
 // ─── Pet card ─────────────────────────────────────────────────────────────────
 // The pet's profile as the client keeps it. Compact by default, so it can sit on every
-// brief; "Details" opens the rest. No photos on the expert side, so initials stand in.
+// brief; the chevron opens the rest. No photos on the expert side, so an initial stands in.
 
 function listOrNone(items: string[] | undefined) {
   return items && items.length > 0 ? items.join('; ') : 'None listed'
 }
 
+// "11 years" → "11 yrs", "5 months" → "5 mths", for the one-line card
+function shortAge(age: string) {
+  return age.replace(/ years?$/, (m) => (m === ' year' ? ' yr' : ' yrs')).replace(/ months?$/, (m) => (m === ' month' ? ' mth' : ' mths'))
+}
+
 function PetCardView({ pet, defaultOpen = false }: { pet: PetCard; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   const hasProfile = pet.profileUpdatedAgo !== undefined
-  const details = [pet.sex === 'male' ? 'Male' : pet.sex === 'female' ? 'Female' : null, pet.age, pet.weightKg ? `${pet.weightKg} kg` : null]
+  // The colour note in brackets is left to the details
+  const line = [pet.name, pet.breed.replace(/\s*\(.*\)$/, ''), shortAge(pet.age), pet.weightKg ? `${pet.weightKg} kg` : null]
     .filter(Boolean)
     .join(' · ')
-  const flags = hasProfile
-    ? [
-        pet.conditions?.length ? `${pet.conditions.length} ${pet.conditions.length === 1 ? 'condition' : 'conditions'}` : null,
-        pet.medications?.length ? `${pet.medications.length} ${pet.medications.length === 1 ? 'medication' : 'medications'}` : null,
-      ].filter(Boolean).join(' · ') || 'No conditions or medication listed'
-    : null
   return (
-    <div className="rounded-2xl border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
+    <div className="rounded-xl border" style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
+        aria-expanded={hasProfile ? open : undefined}
+        aria-label={hasProfile ? `${line}. ${open ? 'Hide' : 'Show'} pet details` : undefined}
         disabled={!hasProfile}
-        className="w-full px-3 py-2.5 flex items-center gap-3 text-left"
+        className="w-full min-h-9 px-2 py-1.5 flex items-center gap-2 text-left"
       >
         <span
           aria-hidden="true"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-[12px] font-semibold flex-shrink-0"
+          className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold flex-shrink-0"
           style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
         >
           {pet.name[0]}
         </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-[12px] font-semibold truncate" style={{ color: 'var(--color-slate-100)' }}>
-            {pet.name} <span className="font-normal" style={{ color: 'var(--color-slate-400)' }}>· {pet.breed}</span>
-          </span>
-          <span className="block text-[10px] truncate" style={{ color: 'var(--color-slate-400)' }}>
-            {details}{flags ? ` · ${flags}` : ''}
-          </span>
-        </span>
+        <span className="flex-1 min-w-0 text-[11px] font-semibold truncate" style={{ color: 'var(--color-slate-100)' }}>{line}</span>
         {hasProfile && (
-          <span className="text-[10px] font-semibold flex-shrink-0" style={{ color: 'var(--color-accent-text)' }}>
-            {open ? 'Hide' : 'Details'}
-          </span>
+          <svg
+            width="12" height="12" viewBox="0 0 10 10" fill="none" aria-hidden="true"
+            className={`flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          >
+            <path d="M2 4l3 3 3-3" stroke="var(--color-slate-400)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         )}
       </button>
       {open && hasProfile && (
-        <div className="px-3 pb-3 pt-1 space-y-1.5 border-t animate-fade-in" style={{ borderColor: 'var(--color-slate-700)' }}>
-          <div className="pt-2 space-y-1.5">
+        <div className="px-3 pb-3 border-t animate-fade-in" style={{ borderColor: 'var(--color-slate-700)' }}>
+          <div className="pt-2.5 space-y-1.5">
+            <PetRow label="Breed" value={pet.breed} />
+            {pet.sex && <PetRow label="Sex" value={`${pet.sex === 'male' ? 'Male' : 'Female'}${pet.neutered === undefined ? '' : pet.neutered ? ', neutered' : ', not neutered'}`} />}
             <PetRow label="Conditions" value={listOrNone(pet.conditions)} />
             <PetRow label="Medication" value={listOrNone(pet.medications)} />
-            {pet.neutered !== undefined && <PetRow label="Neutered" value={pet.neutered ? 'Yes' : 'No'} />}
             {pet.vaccinations && <PetRow label="Vaccinations" value={pet.vaccinations} />}
             {pet.vetPractice && <PetRow label="Vet practice" value={pet.vetPractice} />}
           </div>
-          <p className="text-[10px] pt-1" style={{ color: 'var(--color-slate-600)' }}>Profile updated {pet.profileUpdatedAgo}</p>
+          <p className="text-[10px] pt-2" style={{ color: 'var(--color-slate-600)' }}>Profile updated {pet.profileUpdatedAgo}</p>
         </div>
       )}
     </div>
@@ -1383,7 +1382,7 @@ function AnswerCard({ answer }: { answer: PublishedAnswer }) {
       <p className="text-[11px] leading-relaxed mt-2 line-clamp-4 whitespace-pre-line" style={{ color: 'var(--color-slate-400)' }}>{answer.text}</p>
       <div className="flex items-center justify-between gap-3 pt-3 mt-3" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
         <span className="text-[11px] font-semibold" style={{ color: 'var(--color-accent-text)' }}>Helpful · {answer.helpfulCount}</span>
-        <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>Published {answer.publishedAgo}</span>
+        <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>Published {relativeTime(answer.publishedAt)}</span>
       </div>
     </div>
   )
@@ -1495,7 +1494,7 @@ function QuestionScreen({
             <p className="text-[12px] leading-relaxed whitespace-pre-line" style={{ color: 'var(--color-slate-100)' }}>{published.text}</p>
             <div className="flex items-center justify-between gap-3 pt-3 mt-3" style={{ borderTop: '1px solid var(--color-slate-700)' }}>
               <span className="text-[11px] font-semibold" style={{ color: 'var(--color-accent-text)' }}>Helpful · {published.helpfulCount}</span>
-              <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>Published {published.publishedAgo}</span>
+              <span className="text-[10px]" style={{ color: 'var(--color-slate-600)' }}>Published {relativeTime(published.publishedAt)}</span>
             </div>
           </div>
           <p className="text-[11px] mb-5" style={{ color: 'var(--color-slate-400)' }}>Visible to pet owners in Community</p>
@@ -1870,7 +1869,7 @@ function ConsultationScreen({
       </div>
 
       {/* Pet profile, on hand every time the chat is opened */}
-      <div className="flex-shrink-0 px-5 pt-3">
+      <div className="flex-shrink-0 px-5 pt-2">
         <PetCardView pet={PET_CARDS[consultation.id]} />
       </div>
 
@@ -2359,46 +2358,120 @@ function newConsultation(request: DummyRequest): Consultation {
   }
 }
 
+function callFromRequest(request: DummyRequest, slot: CallSlot): DummyCall {
+  return {
+    id: request.id,
+    clientInitial: slot.clientName[0],
+    clientName: slot.clientName,
+    tag: request.tag,
+    topic: slot.topic,
+    day: slot.day,
+    time: slot.time,
+    duration: slot.duration,
+    payout: request.payout,
+    startsInHours: slot.startsInHours,
+    requestId: request.id,
+  }
+}
+
+// Already in progress when the expert logs in
+const SEEDED_CONSULTATION: Consultation = {
+  id: 'req-1',
+  tag: 'Dog · Illness or injury',
+  payout: 32,
+  messages: SCENARIOS['req-1'].chat,
+  brief: SCENARIOS['req-1'].brief,
+  briefUnseen: true,
+  clientTyping: false,
+  repliesDelivered: 0,
+  awaitingClient: false,
+  unread: true,
+}
+
+// What happened to each request, chat and call, in the order it happened (saved). Chat
+// messages are not saved: a chat reopens from its first message and replays its script.
+type RequestStatus = 'accepted' | 'declined' | 'completed'
+type RequestRecord = { id: string; status: RequestStatus }
+
+const ALL_REQUESTS = [...INITIAL_REQUESTS, ...INITIAL_OPEN_REQUESTS]
+
+// Rebuilds the lists from the seeds and the saved request state
+function loadDashboard() {
+  const records = loadJson<RequestRecord[]>(EXPERT_KEYS.requestState, [])
+  const statusOf = (id: string) => records.find((r) => r.id === id)?.status
+  const accepted = records
+    .filter((r) => r.status === 'accepted')
+    .map((r) => ALL_REQUESTS.find((req) => req.id === r.id))
+    .filter((req): req is DummyRequest => req !== undefined)
+  const completedChats = records
+    .filter((r) => r.status === 'completed')
+    .map((r) => (r.id === SEEDED_CONSULTATION.id ? SEEDED_CONSULTATION : ALL_REQUESTS.find((req) => req.id === r.id && req.format === 'chat')))
+    .filter((c): c is Consultation | DummyRequest => c !== undefined)
+  const completedCallPayouts = records
+    .filter((r) => r.status === 'completed')
+    .map((r) => {
+      const seeded = DUMMY_CALLS.find((c) => c.id === r.id)
+      const request = ALL_REQUESTS.find((req) => req.id === r.id && req.format === 'call')
+      return seeded?.payout ?? request?.payout ?? 0
+    })
+  return {
+    records,
+    offers: INITIAL_REQUESTS.filter((r) => !statusOf(r.id)),
+    openRequests: INITIAL_OPEN_REQUESTS.filter((r) => !statusOf(r.id)),
+    consultations: [
+      ...(statusOf(SEEDED_CONSULTATION.id) ? [] : [SEEDED_CONSULTATION]),
+      ...accepted.filter((r) => r.format === 'chat').map(newConsultation),
+    ],
+    calls: [
+      ...DUMMY_CALLS.filter((c) => !statusOf(c.id)),
+      ...accepted.flatMap((r) => (r.format === 'call' && r.call ? [callFromRequest(r, r.call)] : [])),
+    ],
+    history: [
+      ...completedChats.reverse().map((c): HistoryItem => ({
+        id: `h-${c.id}`,
+        tag: c.tag,
+        querySnippet: SCENARIOS[c.id].historySnippet,
+        payout: c.payout,
+        daysAgo: 0,
+        rating: 5,
+        review: 'Awaiting client review.',
+        format: 'Chat',
+      })),
+      ...HISTORY_ITEMS,
+    ],
+    monthEarnings: EXPERT.monthEarnings + completedChats.reduce((sum, c) => sum + c.payout, 0) + completedCallPayouts.reduce((sum, p) => sum + p, 0),
+  }
+}
+
 export default function ExpertDashboard() {
   const navigate = useNavigate()
   // The first initialiser, so an outdated save is cleared before anything else reads it
-  const [screen, setScreen] = useState<ExpertScreen>(() => {
+  const [initial] = useState(() => {
     ensureExpertSeedVersion()
-    return 'home'
+    return loadDashboard()
   })
+  const [screen, setScreen] = useState<ExpertScreen>('home')
+  const [requestRecords, setRequestRecords] = useState<RequestRecord[]>(initial.records)
   const [available, setAvailable] = useState(
     () => localStorage.getItem(EXPERT_KEYS.available) !== 'false'
   )
   const [crossTier, setCrossTier] = useState(
     () => localStorage.getItem(EXPERT_KEYS.crossTier) === 'true'
   )
-  const [offers, setOffers] = useState<DummyRequest[]>(INITIAL_REQUESTS)
-  const [openRequests, setOpenRequests] = useState<DummyRequest[]>(INITIAL_OPEN_REQUESTS)
+  const [offers, setOffers] = useState<DummyRequest[]>(initial.offers)
+  const [openRequests, setOpenRequests] = useState<DummyRequest[]>(initial.openRequests)
   const [seenNotifications, setSeenNotifications] = useState<string[]>(() => loadJson<string[]>(EXPERT_KEYS.seenNotifications, []))
   // Unseen when Notifications was last opened, so this visit can still highlight them
   const [freshNotifications, setFreshNotifications] = useState<string[]>([])
-  const [consultations, setConsultations] = useState<Consultation[]>(() => [
-    {
-      id: 'req-1',
-      tag: 'Dog · Illness or injury',
-      payout: 32,
-      messages: SCENARIOS['req-1'].chat,
-      brief: SCENARIOS['req-1'].brief,
-      briefUnseen: true,
-      clientTyping: false,
-      repliesDelivered: 0,
-      awaitingClient: false,
-      unread: true,
-    },
-  ])
+  const [consultations, setConsultations] = useState<Consultation[]>(initial.consultations)
   const [openConsultationId, setOpenConsultationId] = useState<string | null>(null)
   // Where Back from a chat goes (the tab or page it was opened from)
   const [chatReturn, setChatReturn] = useState<ExpertScreen>('chats')
   const [completedPayout, setCompletedPayout] = useState<number | null>(null)
-  const [activeCalls, setActiveCalls] = useState<DummyCall[]>(DUMMY_CALLS)
+  const [activeCalls, setActiveCalls] = useState<DummyCall[]>(initial.calls)
   const [activeCallId, setActiveCallId] = useState<string | null>(null)
-  const [historyItems, setHistoryItems] = useState<HistoryItem[]>(HISTORY_ITEMS)
-  const [monthEarnings, setMonthEarnings] = useState(EXPERT.monthEarnings)
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>(initial.history)
+  const [monthEarnings, setMonthEarnings] = useState(initial.monthEarnings)
   // Community answers published in the demo, newest first (saved)
   const [answers, setAnswers] = useState<PublishedAnswer[]>(() => loadJson<PublishedAnswer[]>(EXPERT_KEYS.answers, []))
   const [openQuestionId, setOpenQuestionId] = useState<string | null>(null)
@@ -2420,6 +2493,16 @@ export default function ExpertDashboard() {
   useEffect(() => {
     saveJson(EXPERT_KEYS.answers, answers)
   }, [answers])
+
+  useEffect(() => {
+    saveJson(EXPERT_KEYS.requestState, requestRecords)
+  }, [requestRecords])
+
+  function recordRequest(id: string, status: RequestStatus) {
+    setRequestRecords((prev) =>
+      prev.some((r) => r.id === id) ? prev.map((r) => (r.id === id ? { id, status } : r)) : [...prev, { id, status }]
+    )
+  }
 
   // Lower-tier bookings are only shown to experts who opted in
   const visibleOpenRequests = crossTier ? openRequests : openRequests.filter((r) => r.tier === EXPERT.tier)
@@ -2496,33 +2579,21 @@ export default function ExpertDashboard() {
 
   function handlePublishAnswer(question: CommunityQuestion, text: string) {
     setAnswers((prev) => [
-      { questionId: question.id, questionTitle: question.title, text, helpfulCount: 0, publishedAgo: 'just now' },
+      { questionId: question.id, questionTitle: question.title, text, helpfulCount: 0, publishedAt: new Date().toISOString() },
       ...prev,
     ])
   }
 
   // Accepting a chat opens it; accepting a call books it at the client's chosen time
   function handleAcceptRequest(request: DummyRequest, from: ExpertScreen) {
+    recordRequest(request.id, 'accepted')
     setOffers((prev) => prev.filter((r) => r.id !== request.id))
     setOpenRequests((prev) => prev.filter((r) => r.id !== request.id))
     if (request.format === 'call' && request.call) {
       const slot = request.call
       setActiveCalls((prev) => [
         ...prev.map((c) => ({ ...c, justAccepted: false })),
-        {
-          id: request.id,
-          clientInitial: slot.clientName[0],
-          clientName: slot.clientName,
-          tag: request.tag,
-          topic: slot.topic,
-          day: slot.day,
-          time: slot.time,
-          duration: slot.duration,
-          payout: request.payout,
-          startsInHours: slot.startsInHours,
-          requestId: request.id,
-          justAccepted: true,
-        },
+        { ...callFromRequest(request, slot), justAccepted: true },
       ])
       setScreen('calls')
       return
@@ -2534,19 +2605,21 @@ export default function ExpertDashboard() {
 
   // In the real product a declined offer passes to the next expert
   function handleDeclineRequest(id: string) {
+    recordRequest(id, 'declined')
     setOffers((prev) => prev.filter((r) => r.id !== id))
   }
 
   function handleCompleteConsultation() {
     if (!openConsultation) return
     const { id, tag, payout } = openConsultation
+    recordRequest(id, 'completed')
     setConsultations((prev) => prev.filter((c) => c.id !== id))
     setOpenConsultationId(null)
     setCompletedPayout(payout)
     setMonthEarnings((prev) => prev + payout)
     setHistoryItems((prev) => [
       {
-        id: `h-new-${Date.now()}`,
+        id: `h-${id}`,
         tag,
         querySnippet: SCENARIOS[id].historySnippet,
         payout,
@@ -2591,6 +2664,7 @@ export default function ExpertDashboard() {
 
   function handleEndCall() {
     if (!activeCall) return
+    recordRequest(activeCall.id, 'completed')
     setActiveCalls((prev) => prev.filter((c) => c.id !== activeCallId))
     setMonthEarnings((prev) => prev + activeCall.payout)
     setActiveCallId(null)
@@ -2598,7 +2672,7 @@ export default function ExpertDashboard() {
   }
 
   return (
-    <AppShell onHome={() => navigate('/expert')} onBack={handleBack}>
+    <AppShell onHome={() => navigate('/expert')} onBack={handleBack} helpPath="/faq?for=expert">
       <main className="relative flex-1 min-h-0 overflow-hidden flex flex-col">
         {screen === 'home' && (
           <HomeScreen

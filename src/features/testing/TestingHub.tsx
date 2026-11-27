@@ -150,7 +150,7 @@ export default function TestingHub() {
           <p className="text-[10px] uppercase tracking-wide text-[var(--color-slate-600)]">Expert demo</p>
           <h2 className="text-[15px] font-semibold mb-2 text-[var(--color-slate-100)]">Saved demo state</h2>
           <p className="text-[11px] leading-relaxed mb-4 text-[var(--color-slate-200)]">
-            Clears the expert demo's application progress, availability and lower-tier setting, seen notifications and published answers. Requests, chats and calls start fresh on each visit anyway. Client, Academy and feedback data are kept.
+            Clears the expert demo's application progress, availability and lower-tier setting, accepted and declined requests, seen notifications and published answers. The seeded requests, chats and calls come back on next open. Client, Academy and feedback data are kept.
           </p>
           <button
             type="button"

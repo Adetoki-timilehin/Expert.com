@@ -1047,8 +1047,9 @@ function ReviewScreen({
   // Calls only exist for tiers that have a call price; fall back to chat
   const activeFormat: ConsultFormat = format === 'call' && callPrice ? 'call' : 'chat'
   const total = activeFormat === 'call' && callPrice ? callPrice : tier.price
-  // One line for everything that isn't the expert's payout: platform costs and VAT
-  const serviceFee = +(total - tier.expertPayout).toFixed(2)
+  // The expert's share for this format, and one line for the rest: platform costs and VAT
+  const expertShare = activeFormat === 'call' && tier.callPayout ? tier.callPayout : tier.expertPayout
+  const serviceFee = +(total - expertShare).toFixed(2)
   const recommendedId = recommendTierFor(topicIds)
   const eligible = eligibleTiersFor(topicIds)
   const detailLine = [details.age ? `Age: ${details.age}` : '', details.duration, details.seenVet ? `Seen a vet: ${details.seenVet}` : '']
@@ -1208,44 +1209,42 @@ function ReviewScreen({
           </span>
         </div>
 
-        {activeFormat === 'chat' ? (
-          <>
-            <button
-              type="button"
-              onClick={() => setShowBreakdown(!showBreakdown)}
-              className="flex items-center gap-1.5 text-[11px] font-semibold mb-2"
-              style={{ color: 'var(--color-logo-wordmark)' }}
-            >
-              {showBreakdown ? 'Hide breakdown' : 'See breakdown'}
-              <svg
-                width="10" height="10" viewBox="0 0 10 10" fill="none"
-                className={`transition-transform duration-200 ${showBreakdown ? 'rotate-180' : ''}`}
-              >
-                <path d="M2 4l3 3 3-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </button>
+        {/* Breakdown for both formats: the expert's share for the format, plus the service fee */}
+        <button
+          type="button"
+          onClick={() => setShowBreakdown(!showBreakdown)}
+          className="flex items-center gap-1.5 text-[11px] font-semibold mb-2"
+          style={{ color: 'var(--color-logo-wordmark)' }}
+        >
+          {showBreakdown ? 'Hide breakdown' : 'See breakdown'}
+          <svg
+            width="10" height="10" viewBox="0 0 10 10" fill="none"
+            className={`transition-transform duration-200 ${showBreakdown ? 'rotate-180' : ''}`}
+          >
+            <path d="M2 4l3 3 3-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+        </button>
 
-            {showBreakdown && (
-              <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
-                {[
-                  { label: `Expert ${tier.name} (up to 30 min)`, value: `£${tier.expertPayout.toFixed(2)}` },
-                  { label: 'Service fee (incl. VAT)', value: `£${serviceFee.toFixed(2)}` },
-                ].map((row) => (
-                  <div key={row.label} className="flex items-center justify-between">
-                    <span className="text-[12px]" style={{ color: 'var(--color-slate-400)' }}>{row.label}</span>
-                    <span className="text-[12px] font-medium" style={{ color: 'var(--color-slate-200)' }}>{row.value}</span>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between pt-2.5 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
-                  <span className="text-[13px] font-semibold text-[var(--color-slate-100)]">Total</span>
-                  <span className="text-[15px] font-bold" style={{ color: 'var(--color-logo-wordmark)' }}>£{total.toFixed(2)}</span>
-                </div>
+        {showBreakdown && (
+          <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
+            {[
+              { label: `Expert ${tier.name} (${activeFormat === 'call' ? '30-min call' : 'up to 30 min'})`, value: `£${expertShare.toFixed(2)}` },
+              { label: 'Service fee (incl. VAT)', value: `£${serviceFee.toFixed(2)}` },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center justify-between">
+                <span className="text-[12px]" style={{ color: 'var(--color-slate-400)' }}>{row.label}</span>
+                <span className="text-[12px] font-medium" style={{ color: 'var(--color-slate-200)' }}>{row.value}</span>
               </div>
-            )}
-          </>
-        ) : (
-          <p className="text-[11px] leading-snug" style={{ color: 'var(--color-slate-400)' }}>
-            Includes your expert's time, our service fee and VAT. You can cancel for a full refund up to 24 hours before the call.
+            ))}
+            <div className="flex items-center justify-between pt-2.5 border-t" style={{ borderColor: 'var(--color-slate-800)' }}>
+              <span className="text-[13px] font-semibold text-[var(--color-slate-100)]">Total</span>
+              <span className="text-[15px] font-bold" style={{ color: 'var(--color-logo-wordmark)' }}>£{total.toFixed(2)}</span>
+            </div>
+          </div>
+        )}
+        {activeFormat === 'call' && (
+          <p className="text-[11px] leading-snug mt-2" style={{ color: 'var(--color-slate-400)' }}>
+            You can cancel for a full refund up to 24 hours before the call.
           </p>
         )}
       </div>

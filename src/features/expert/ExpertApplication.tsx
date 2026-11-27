@@ -146,6 +146,7 @@ export default function ExpertApplication() {
       statusLabel="Expert application"
       onBack={goBack}
       onHome={() => navigate('/expert')}
+      helpPath="/faq?for=expert"
     >
       <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8">
         {step !== 'submitted' && (

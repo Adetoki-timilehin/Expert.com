@@ -1,11 +1,11 @@
 // ─── Expert demo storage ─────────────────────────────────────────────────────
 // Everything the expert demo saves lives under `specialist.expert.`: the application
 // (applicationStep, role, evidence, name, title, bio, experience) and the dashboard
-// (available, crossTier, seenNotifications, answers). Requests, chats and calls are
-// in-memory and start from the seeds on each visit.
+// (available, crossTier, seenNotifications, answers, requestState). Chat messages are
+// in memory only and replay from the script.
 
 // Bump when the expert seed data changes, so testers with older saved state get the new seeds
-export const EXPERT_SEED_VERSION = '1'
+export const EXPERT_SEED_VERSION = '2'
 const SEED_VERSION_KEY = 'specialist.expert.seedVersion'
 
 export const EXPERT_KEYS = {
@@ -13,6 +13,8 @@ export const EXPERT_KEYS = {
   crossTier: 'specialist.expert.crossTier',
   seenNotifications: 'specialist.expert.seenNotifications',
   answers: 'specialist.expert.answers',
+  // Accepted, declined and completed requests, chats and calls, by id
+  requestState: 'specialist.expert.requestState',
 }
 
 // Clears everything the expert demo saves, and nothing from the client demo, the Academy,

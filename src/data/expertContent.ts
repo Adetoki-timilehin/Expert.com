@@ -182,7 +182,28 @@ export type PublishedAnswer = {
   questionTitle: string
   text: string
   helpfulCount: number
-  publishedAgo: string
+  // ISO time; shown relative ("just now", "5 minutes ago")
+  publishedAt: string
+}
+
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
+}
+
+// "just now", "5 minutes ago", "3 hours ago", "2 days ago", "2 weeks ago", "1 month ago"
+export function relativeTime(iso: string, now = Date.now()): string {
+  const minutes = Math.floor((now - new Date(iso).getTime()) / MINUTE)
+  if (!Number.isFinite(minutes) || minutes < 1) return 'just now'
+  if (minutes < 60) return `${plural(minutes, 'minute')} ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${plural(hours, 'hour')} ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${plural(days, 'day')} ago`
+  if (days < 30) return `${plural(Math.floor(days / 7), 'week')} ago`
+  return `${plural(Math.floor(days / 30), 'month')} ago`
 }
 
 // Seeded so the "marked helpful" notification has something behind it. The answer is
@@ -193,7 +214,8 @@ export const SEEDED_ANSWERS: PublishedAnswer[] = [
     questionTitle: 'Can I give my dog my own painkillers?',
     text: 'Human medicines should not be given to pets unless a vet says to. Many human anti-inflammatories, such as ibuprofen and naproxen, are highly toxic to animals. (Source: PDSA — Anti-inflammatory pain relief (NSAIDs))\n\nIf a pet has swallowed a human painkiller, contact a vet or an animal poisons line immediately. (Source: PDSA — Anti-inflammatory pain relief (NSAIDs))',
     helpfulCount: 12,
-    publishedAgo: '2 weeks ago',
+    // Kept two weeks old relative to whenever the demo is opened
+    publishedAt: new Date(Date.now() - 14 * DAY).toISOString(),
   },
 ]
 

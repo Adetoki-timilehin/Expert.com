@@ -3,24 +3,39 @@ import { useNavigate, useSearchParams } from 'react-router'
 import AppShell from '../../components/layout/AppShell'
 import { faqCategories, faqItems, type FaqCategory } from '../../data/faq'
 
-// The client demo and the expert demo go to separate testers. Opened from the client demo
-// (?for=client), the FAQ leaves out expert-side answers and doesn't lead to the role choice.
-const CLIENT_HIDDEN_CATEGORIES: FaqCategory[] = ['Experts']
-const CLIENT_HIDDEN_QUESTIONS = ['Can one person use both Client and Expert modes?']
+// The client demo and the expert demo go to separate testers. Opened from either demo
+// (?for=client or ?for=expert), the FAQ leaves out the other side's answers and its logo
+// returns to that demo rather than the role choice.
+const BOTH_MODES_QUESTION = 'Can one person use both Client and Expert modes?'
+const AUDIENCES = {
+  client: {
+    hiddenCategories: ['Experts'] as FaqCategory[],
+    hiddenQuestions: [BOTH_MODES_QUESTION],
+    home: '/client',
+    intro: 'How verification, pricing and safety are intended to work.',
+  },
+  expert: {
+    hiddenCategories: ['Clients'] as FaqCategory[],
+    hiddenQuestions: [BOTH_MODES_QUESTION],
+    home: '/expert',
+    intro: 'How Expert applications, requests, payouts, Academy integrity and safety are intended to work.',
+  },
+}
 
 type CategoryFilter = 'All' | FaqCategory
 
 export default function FaqScreen() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const forClient = searchParams.get('for') === 'client'
+  const audienceId = searchParams.get('for')
+  const audience = audienceId === 'client' || audienceId === 'expert' ? AUDIENCES[audienceId] : null
   const items = useMemo(
-    () => (forClient
-      ? faqItems.filter((item) => !CLIENT_HIDDEN_CATEGORIES.includes(item.category) && !CLIENT_HIDDEN_QUESTIONS.includes(item.question))
+    () => (audience
+      ? faqItems.filter((item) => !audience.hiddenCategories.includes(item.category) && !audience.hiddenQuestions.includes(item.question))
       : faqItems),
-    [forClient],
+    [audience],
   )
-  const categories = forClient ? faqCategories.filter((c) => !CLIENT_HIDDEN_CATEGORIES.includes(c)) : faqCategories
+  const categories = audience ? faqCategories.filter((c) => !audience.hiddenCategories.includes(c)) : faqCategories
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('All')
 
@@ -39,8 +54,8 @@ export default function FaqScreen() {
     <AppShell
       statusLabel="Help centre"
       onBack={() => navigate(-1)}
-      onHome={() => navigate(forClient ? '/client' : '/')}
-      helpPath={forClient ? '/faq?for=client' : undefined}
+      onHome={() => navigate(audience ? audience.home : '/')}
+      helpPath={audience ? `/faq?for=${audienceId}` : undefined}
     >
       <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8">
         <div className="pt-2 pb-6">
@@ -51,8 +66,8 @@ export default function FaqScreen() {
             Frequently asked questions
           </h1>
           <p className="text-[12px] leading-relaxed text-[var(--color-slate-400)]">
-            {forClient
-              ? 'How verification, pricing and safety are intended to work.'
+            {audience
+              ? audience.intro
               : 'How verification, pricing, Expert applications, Academy integrity and safety are intended to work.'}
           </p>
         </div>

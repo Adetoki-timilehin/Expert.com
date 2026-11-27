@@ -69,12 +69,17 @@ export const faqItems: FaqItem[] = [
   {
     category: 'Experts',
     question: 'Can Experts decline requests?',
-    answer: 'Yes. Experts are expected to decline work outside their competence, availability or verified scope. A responsible decline should not reduce profile quality or ranking.',
+    answer: 'Yes. Experts are expected to decline work outside their competence, availability or verified scope. A declined request passes to the next suitable Expert, and a responsible decline should not reduce profile quality or ranking.',
+  },
+  {
+    category: 'Experts',
+    question: 'Can I take requests booked below my tier?',
+    answer: 'Only if you opt in. Turn on “Also offer me lower-tier requests” in your profile to be offered them and to see them among open requests that no Expert has picked up yet. The payout follows the tier the client booked, not your own tier.',
   },
   {
     category: 'Experts',
     question: 'How are Expert payouts calculated?',
-    answer: 'Payouts vary by tier. For a £25 Verified Professional consultation the prototype shows a £17 Expert payout and £8 covering platform costs and VAT. Before a real pilot, the legal, tax and marketplace model will be reviewed and the exact breakdown shown to Experts before they accept.',
+    answer: 'Payouts vary by tier and format. For a £25 Verified Professional chat the prototype shows a £17 Expert payout and £8 covering platform costs and VAT. Calls pay £38 of £55 for a Verified Professional and £63 of £90 for a Senior Verified Professional. Every request shows its payout before you accept. Before a real pilot, the legal, tax and marketplace model will be reviewed.',
   },
   {
     category: 'Experts',

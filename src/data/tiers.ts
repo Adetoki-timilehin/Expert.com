@@ -13,7 +13,7 @@ export type TierDefinition = {
   price: number
   callPrice?: number
   expertPayout: number
-  // Expert's share of a call, at the same ~70% as chats. Shown only in the expert demo.
+  // Expert's share of a call, at the same ~70% as chats
   callPayout?: number
   description: string
   details: string[]
