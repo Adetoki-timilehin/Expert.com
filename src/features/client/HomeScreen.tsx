@@ -1,6 +1,8 @@
 import { lowestPrice } from '../../data/pets'
 import { owner, petAge, sortByDue, type ActivePet, type PetProfile, type Reminder } from '../../data/household'
 import { ArrowIcon, ChevronRight, SectionLabel } from './ClientAtoms'
+import type { FeedItem } from '../../data/community'
+import CommunityCard from './CommunityCard'
 import OngoingCard from './OngoingCard'
 import PetAvatar from './PetAvatar'
 import type { OngoingConsultation } from './ongoingConsultation'
@@ -15,6 +17,9 @@ export default function HomeScreen({
   reminders,
   ongoing,
   onOpenOngoing,
+  communityItems,
+  onOpenPost,
+  onSeeCommunity,
   onSelectPet,
   onAddPet,
   onViewPet,
@@ -29,6 +34,10 @@ export default function HomeScreen({
   reminders: Reminder[]
   ongoing: OngoingConsultation | null
   onOpenOngoing: () => void
+  // Already picked by the caller (matching "Your pets"), shown as given
+  communityItems: FeedItem[]
+  onOpenPost: (id: string) => void
+  onSeeCommunity: () => void
   onSelectPet: (active: ActivePet) => void
   onAddPet: () => void
   onViewPet: (petId: string) => void
@@ -76,6 +85,27 @@ export default function HomeScreen({
     </section>
   )
 
+  const community = communityItems.length > 0 && (
+    <section className="mb-6" aria-label="From the community">
+      <div className="flex items-center justify-between mb-1">
+        <SectionLabel>From the community</SectionLabel>
+        <button
+          type="button"
+          onClick={onSeeCommunity}
+          className="min-h-10 flex items-center gap-1 text-[12px] font-semibold text-[var(--color-accent-text)]"
+        >
+          See more
+          <ChevronRight />
+        </button>
+      </div>
+      <div className="space-y-3">
+        {communityItems.map((item) => (
+          <CommunityCard key={item.post.id} item={item} compact onOpen={() => onOpenPost(item.post.id)} />
+        ))}
+      </div>
+    </section>
+  )
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
       <div className="pt-2 pb-5">
@@ -104,6 +134,7 @@ export default function HomeScreen({
           </button>
           {ongoingCard}
           <DueSoon reminders={dueSoon} petById={petById} showAvatars={false} onDone={onDone} onSeeAll={onSeeAll} />
+          {community}
           {askCard}
         </>
       ) : (
@@ -111,6 +142,7 @@ export default function HomeScreen({
           {askCard}
           {ongoingCard}
           <DueSoon reminders={dueSoon} petById={petById} showAvatars onDone={onDone} onSeeAll={onSeeAll} />
+          {community}
         </>
       )}
     </div>

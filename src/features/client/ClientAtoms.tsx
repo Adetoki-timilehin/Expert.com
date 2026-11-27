@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { emergencyCopy } from '../../data/pets'
+import { tiers, type ExpertTierId } from '../../data/tiers'
 
 // Small pieces shared by the client app (home, pets, reminders) and the consultation flow.
 
@@ -195,4 +196,116 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: ()
     </div>
   )
   return frame ? createPortal(sheet, frame) : sheet
+}
+
+/** Expert photo, or initials when there is none */
+export function ExpertPhoto({
+  expert,
+  className,
+  decorative = false,
+}: {
+  expert: { name: string; image: string }
+  className: string
+  // The name is already shown next to it
+  decorative?: boolean
+}) {
+  if (expert.image) return <img src={expert.image} alt={decorative ? '' : expert.name} className={className}/>
+  const initials = expert.name.replace(/^Dr\s+/, '').split(' ').map((word) => word[0]).join('').slice(0, 2)
+  return (
+    <div
+      role={decorative ? undefined : 'img'}
+      aria-label={decorative ? undefined : expert.name}
+      aria-hidden={decorative || undefined}
+      className={`${className} flex items-center justify-center text-[13px] font-semibold flex-shrink-0`}
+      style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+    >
+      {initials}
+    </div>
+  )
+}
+
+/** Expert level badge */
+export function TierBadge({ tierId, size = 'sm' }: { tierId: ExpertTierId; size?: 'sm' | 'md' }) {
+  const tier = tiers[tierId]
+  const px = size === 'md' ? 'px-2.5 py-1' : 'px-2 py-0.5'
+  const text = size === 'md' ? 'text-[11px]' : 'text-[10px]'
+
+  if (tier.badge === 'outlined-supervised') {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full border ${px} ${text} font-semibold`}
+        style={{ borderColor: 'var(--color-slate-600)', color: 'var(--color-slate-400)' }}
+      >
+        <span className="w-1.5 h-1.5 rounded-full border border-current" />
+        Supervised
+      </span>
+    )
+  }
+  if (tier.badge === 'slate') {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full ${px} ${text} font-semibold`}
+        style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-200)' }}
+      >
+        Academy
+      </span>
+    )
+  }
+  if (tier.badge === 'green-verified') {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full ${px} ${text} font-semibold`}
+        style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
+      >
+        <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
+          <circle cx="4.5" cy="4.5" r="4" fill="var(--color-accent)"/>
+          <path d="M2.5 4.5l1.5 1.5 2.5-3" stroke="white" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+        Verified
+      </span>
+    )
+  }
+  // green-verified-senior
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full ${px} ${text} font-semibold`}
+      style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent-text)' }}
+    >
+      <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
+        <circle cx="4.5" cy="4.5" r="4" fill="var(--color-accent)"/>
+        <path d="M2.5 4.5l1.5 1.5 2.5-3" stroke="white" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+      Senior Verified
+    </span>
+  )
+}
+
+/** A round avatar with a label underneath, toggled on and off (pet pickers) */
+export function AvatarChoice({
+  label,
+  selected,
+  onClick,
+  children,
+}: {
+  label: string
+  selected: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={selected} className="flex flex-col items-center gap-1.5 w-16">
+      <span
+        className="rounded-full p-0.5 border-2 transition-colors"
+        style={{ borderColor: selected ? 'var(--color-accent)' : 'transparent' }}
+      >
+        {children}
+      </span>
+      <span
+        className="max-w-full truncate text-[11px] font-semibold"
+        style={{ color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}
+      >
+        {label}
+      </span>
+    </button>
+  )
 }

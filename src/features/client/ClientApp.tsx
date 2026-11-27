@@ -19,7 +19,21 @@ import {
   type PetProfile,
   type Reminder,
 } from '../../data/household'
+import {
+  buildFeed,
+  filterFeed,
+  loadHelpful,
+  loadOwnQuestions,
+  saveHelpful,
+  saveOwnQuestions,
+  yourPetsSpecies,
+  type FeedFilter,
+  type OwnQuestion,
+} from '../../data/community'
+import AskCommunityScreen from './AskCommunityScreen'
 import ClientDemo from './ClientDemo'
+import CommunityPostScreen from './CommunityPostScreen'
+import CommunityScreen from './CommunityScreen'
 import { AccentBtn, EmergencyCard, Sheet } from './ClientAtoms'
 import AccountScreen from './AccountScreen'
 import ConsultationDetailScreen from './ConsultationDetailScreen'
@@ -37,9 +51,9 @@ import RemindersScreen from './RemindersScreen'
 
 export type ClientTab = 'home' | 'community' | 'consultations' | 'account'
 
-// Only tabs that are built are listed. Community is added in a later step, between Home and Consultations.
 const TABS: { id: ClientTab; label: string }[] = [
   { id: 'home', label: 'Home' },
+  { id: 'community', label: 'Community' },
   { id: 'consultations', label: 'Consultations' },
   { id: 'account', label: 'Account' },
 ]
@@ -52,9 +66,11 @@ type View =
   | { kind: 'reminder-form' }
   | { kind: 'emergency' }
   | { kind: 'consultation'; id: string }
+  | { kind: 'post'; id: string }
+  | { kind: 'ask-community' }
 
 // Views that keep the tab bar visible; forms and the emergency card take the whole screen
-const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders', 'consultation']
+const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders', 'consultation', 'post']
 
 const FLOW_OPEN_KEY = 'specialist.client.flowOpen'
 
@@ -74,6 +90,10 @@ export default function ClientApp() {
   // "Ask an expert" while one is ongoing asks first (one consultation at a time in the demo)
   const [confirmNew, setConfirmNew] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [ownQuestions, setOwnQuestions] = useState<OwnQuestion[]>(loadOwnQuestions)
+  const [helpful, setHelpful] = useState<string[]>(loadHelpful)
+  // Kept here so it survives opening a question and coming back
+  const [communityFilter, setCommunityFilter] = useState<FeedFilter>('yours')
 
   useEffect(() => saveTab(tab), [tab])
   useEffect(() => savePets(pets), [pets])
@@ -81,6 +101,8 @@ export default function ClientApp() {
   useEffect(() => saveActivePet(activePet), [activePet])
   useEffect(() => saveConsultations(consultations), [consultations])
   useEffect(() => localStorage.setItem(FLOW_OPEN_KEY, String(flowOpen)), [flowOpen])
+  useEffect(() => saveOwnQuestions(ownQuestions), [ownQuestions])
+  useEffect(() => saveHelpful(helpful), [helpful])
 
   useEffect(() => {
     if (!toast) return
@@ -94,6 +116,12 @@ export default function ClientApp() {
 
   // Read from the flow's saved state; recomputed whenever the app renders with the flow closed
   const ongoing = flowOpen ? null : readOngoingConsultation()
+
+  const yourSpecies = yourPetsSpecies(pets, resolvedActivePet)
+  const feed = buildFeed(ownQuestions, pets)
+  // With no pets there is no "Your pets" filter
+  const feedFilter: FeedFilter = communityFilter === 'yours' && yourSpecies.length === 0 ? 'all' : communityFilter
+  const homeCommunity = filterFeed(feed.filter((item) => !item.own), yourSpecies.length > 0 ? 'yours' : 'all', yourSpecies).slice(0, 2)
 
   const view = stack[stack.length - 1] ?? null
   const showTabs = !view || VIEWS_WITH_TABS.includes(view.kind)
@@ -147,6 +175,18 @@ export default function ClientApp() {
     setConsultations((current) => [consultation, ...current])
     const stamp = Date.now()
     setReminders((current) => [...current, ...followUps.map((reminder, i) => ({ ...reminder, id: `r-${stamp}-${i}` }))])
+  }
+
+  function postQuestion(question: Omit<OwnQuestion, 'id' | 'postedAt'>) {
+    setOwnQuestions((current) => [{ ...question, id: `question-${Date.now()}`, postedAt: new Date().toISOString() }, ...current])
+    // Back to the feed, where "Your pets" always lists the owner's own questions first
+    setCommunityFilter('yours')
+    pop()
+    setToast('Question posted')
+  }
+
+  function toggleHelpful(answerId: string) {
+    setHelpful((current) => (current.includes(answerId) ? current.filter((id) => id !== answerId) : [...current, answerId]))
   }
 
   function completeReminder(id: string) {
@@ -227,6 +267,28 @@ export default function ClientApp() {
   } else if (view?.kind === 'consultation') {
     const consultation = consultations.find((c) => c.id === view.id)
     content = consultation ? <ConsultationDetailScreen consultation={consultation} pets={pets} /> : null
+  } else if (view?.kind === 'post') {
+    const item = feed.find((i) => i.post.id === view.id)
+    content = item ? <CommunityPostScreen item={item} helpful={helpful} onToggleHelpful={toggleHelpful} onAskExpert={askExpert} /> : null
+  } else if (view?.kind === 'ask-community') {
+    content = (
+      <AskCommunityScreen
+        pets={pets}
+        defaultPetId={resolvedActivePet === 'all' ? null : resolvedActivePet}
+        onPost={postQuestion}
+      />
+    )
+  } else if (tab === 'community') {
+    content = (
+      <CommunityScreen
+        items={feed}
+        filter={feedFilter}
+        yourSpecies={yourSpecies}
+        onFilterChange={setCommunityFilter}
+        onOpenPost={(id) => push({ kind: 'post', id })}
+        onAsk={() => push({ kind: 'ask-community' })}
+      />
+    )
   } else if (tab === 'consultations') {
     content = (
       <ConsultationsScreen
@@ -257,6 +319,13 @@ export default function ClientApp() {
         reminders={reminders}
         ongoing={ongoing}
         onOpenOngoing={() => resumeFlow('home')}
+        communityItems={homeCommunity}
+        onOpenPost={(id) => push({ kind: 'post', id })}
+        onSeeCommunity={() => {
+          // Match what Home showed
+          setCommunityFilter('yours')
+          goToTab('community')
+        }}
         onSelectPet={setActivePet}
         onAddPet={() => push({ kind: 'pet-form' })}
         onViewPet={(petId) => push({ kind: 'pet', petId })}
