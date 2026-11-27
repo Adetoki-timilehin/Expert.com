@@ -1,3 +1,4 @@
+import type { WeeklyHours } from './availability'
 import { tiers, type ExpertTierId, type TierDefinition } from './tiers'
 
 // Peasy is an app for pet help only. This module holds everything that is specific to that:
@@ -121,6 +122,8 @@ export type PetExpert = {
   reviewCount: string
   image: string
   verificationItems: string[]
+  // Regular weekly hours; call times are offered from these (only Verified levels take calls)
+  weeklyHours: WeeklyHours
 }
 
 // Demo experts per tier, so the person matched always fits the level the client chose.
@@ -137,6 +140,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '21 reviews',
       image: 'https://images.unsplash.com/photo-1594744803329-e58b31de8bf5?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
       verificationItems: ['Identity verified', 'Currently in Peasy Academy training', 'Every reply reviewed by a supervisor'],
+      // Weekdays 10 to 4
+      weeklyHours: { 1: [{ start: 10, end: 16 }], 2: [{ start: 10, end: 16 }], 3: [{ start: 10, end: 16 }], 4: [{ start: 10, end: 16 }], 5: [{ start: 10, end: 16 }] },
     },
     {
       name: 'Jordan Ellis',
@@ -148,6 +153,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '17 reviews',
       image: 'https://images.unsplash.com/photo-1734830268394-6c4a1f165af1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
       verificationItems: ['Identity verified', 'Currently in Peasy Academy training', 'Every reply reviewed by a supervisor'],
+      // Weekdays 9 to 5
+      weeklyHours: { 1: [{ start: 9, end: 17 }], 2: [{ start: 9, end: 17 }], 3: [{ start: 9, end: 17 }], 4: [{ start: 9, end: 17 }], 5: [{ start: 9, end: 17 }] },
     },
   ],
   'academy-expert': [
@@ -161,6 +168,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '138 reviews',
       image: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
       verificationItems: ['Identity verified', 'Completed the Peasy Academy pet care pathway', 'Scope limited to everyday care, feeding and training'],
+      // Weekdays 9 to 5
+      weeklyHours: { 1: [{ start: 9, end: 17 }], 2: [{ start: 9, end: 17 }], 3: [{ start: 9, end: 17 }], 4: [{ start: 9, end: 17 }], 5: [{ start: 9, end: 17 }] },
     },
     {
       name: 'Marcus Reid',
@@ -172,6 +181,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '112 reviews',
       image: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
       verificationItems: ['Identity verified', 'Completed the Peasy Academy pet care pathway', 'Scope limited to everyday care, feeding and training'],
+      // Weekday evenings and Saturday mornings
+      weeklyHours: { 1: [{ start: 17, end: 20 }], 2: [{ start: 17, end: 20 }], 3: [{ start: 17, end: 20 }], 4: [{ start: 17, end: 20 }], 6: [{ start: 9, end: 12 }] },
     },
   ],
   'verified-professional': [
@@ -185,6 +196,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '203 reviews',
       image: 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
       verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Scope limited to guidance, not diagnosis or prescribing'],
+      // Weekdays 9 to 5
+      weeklyHours: { 1: [{ start: 9, end: 17 }], 2: [{ start: 9, end: 17 }], 3: [{ start: 9, end: 17 }], 4: [{ start: 9, end: 17 }], 5: [{ start: 9, end: 17 }] },
     },
     {
       name: 'Dr James Whitmore',
@@ -196,6 +209,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '271 reviews',
       image: 'https://images.unsplash.com/photo-1741241290790-0b69e17888da?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBVSyUyMG1hbGUlMjBwbHVtYmVyJTIwcG9ydHJhaXQlMjBoZWFkc2hvdCUyMHRyYWRlc3BlcnNvbnxlbnwxfHx8fDE3OTE4Nzc0Nzd8MA&ixlib=rb-4.1.0&q=80&w=1080',
       verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Scope limited to guidance, not diagnosis or prescribing'],
+      // Weekday mornings and evenings
+      weeklyHours: { 1: [{ start: 9, end: 12 }, { start: 17, end: 20 }], 2: [{ start: 9, end: 12 }, { start: 17, end: 20 }], 3: [{ start: 9, end: 12 }, { start: 17, end: 20 }], 4: [{ start: 9, end: 12 }, { start: 17, end: 20 }] },
     },
   ],
   'senior-verified-professional': [
@@ -209,6 +224,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '192 reviews',
       image: 'https://images.unsplash.com/photo-1680001370835-14091dcc05f3?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBVSyUyMGZlbWFsZSUyMGRvY3RvciUyMHBvcnRyYWl0JTIwaGVhZHNob3R8ZW58MXx8fHwxNzkxODgyMTQwfDA&ixlib=rb-4.1.0&q=80&w=1080',
       verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Experienced with complex and long-running cases'],
+      // Tuesday to Friday 9 to 3, and Saturday mornings
+      weeklyHours: { 2: [{ start: 9, end: 15 }], 3: [{ start: 9, end: 15 }], 4: [{ start: 9, end: 15 }], 5: [{ start: 9, end: 15 }], 6: [{ start: 9, end: 12 }] },
     },
     {
       name: 'Dr Amir Haddad',
@@ -220,6 +237,8 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
       reviewCount: '240 reviews',
       image: 'https://images.unsplash.com/photo-1729162128021-f37dca3ff30d?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
       verificationItems: ['Identity and RCVS registration checked', 'Professional indemnity reviewed', 'Experienced with complex and long-running cases'],
+      // Monday, Wednesday and Friday 10 to 6, and Saturday mornings
+      weeklyHours: { 1: [{ start: 10, end: 18 }], 3: [{ start: 10, end: 18 }], 5: [{ start: 10, end: 18 }], 6: [{ start: 9, end: 13 }] },
     },
   ],
 }

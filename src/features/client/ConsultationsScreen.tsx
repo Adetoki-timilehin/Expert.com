@@ -1,5 +1,5 @@
 import { tiers } from '../../data/tiers'
-import { formatShortDate, type ActivePet, type PastConsultation, type PetProfile } from '../../data/household'
+import { consultationStatusLabel, formatShortDate, type ActivePet, type PastConsultation, type PetProfile } from '../../data/household'
 import { ChevronRight, SectionLabel } from './ClientAtoms'
 import OngoingCard from './OngoingCard'
 import PetAvatar from './PetAvatar'
@@ -91,6 +91,9 @@ export default function ConsultationsScreen({
                     </span>
                     <span className="block text-[11px] text-[var(--color-slate-400)]">
                       {formatShortDate(consultation.date)} · {consultation.format === 'call' ? 'Call' : 'Chat'}
+                      {consultationStatusLabel(consultation) && (
+                        <span className="font-semibold text-[var(--color-slate-200)]"> · {consultationStatusLabel(consultation)}</span>
+                      )}
                     </span>
                   </span>
                   <ChevronRight />

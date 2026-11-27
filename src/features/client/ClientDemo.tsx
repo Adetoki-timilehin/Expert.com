@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import AppShell from '../../components/layout/AppShell'
 import FeedbackPrompt from '../../components/feedback/FeedbackPrompt'
-import { AccentBtn, AvatarChoice, Chip, EmergencyCard, ExpertPhoto, TierBadge } from './ClientAtoms'
+import { AccentBtn, AvatarChoice, Chip, EmergencyCard, ExpertPhoto, Sheet, TierBadge } from './ClientAtoms'
 import PetAvatar from './PetAvatar'
 import PetStrip from './PetStrip'
 import { PawIcon } from './PetSwitcher'
@@ -29,7 +29,7 @@ import {
   type TopicId,
 } from '../../data/pets'
 import { tiers, type ExpertTierId, type TierDefinition } from '../../data/tiers'
-import { generateSlots, groupSlotsByDay, type CallSlot } from '../../data/availability'
+import { canCancelFree, freeCancellationLabel, generateSlots, groupSlotsByDay, type CallSlot } from '../../data/availability'
 
 /*
  * 60-30-10 Color Rule applied:
@@ -85,7 +85,8 @@ function getInitialTopics(): TopicId[] {
 }
 
 // A picked call time. It only counts as booked once paid for on the confirm screen.
-type BookedSlot = CallSlot & { confirmed?: boolean }
+// `paid` is what was charged (the top-up only, when switching from a chat), for refunds.
+type BookedSlot = CallSlot & { confirmed?: boolean; paid?: number; fromChat?: boolean }
 
 const CALL_MINUTES = 30
 
@@ -118,6 +119,8 @@ type ClientDemoProps = {
   activePet?: ActivePet
   // Called once when a chat or call completes. The caller owns household state and saves both.
   onConsultationSaved?: (consultation: PastConsultation, followUps: Omit<Reminder, 'id'>[]) => void
+  // A booked call was cancelled: the caller saves the record, leaves the flow and shows `message`
+  onCallCancelled?: (record: PastConsultation, message: string) => void
   // Replaces the flow's own History screen (the app's Consultations tab)
   onShowConsultations?: () => void
   // Reopen an ongoing consultation at this screen instead of the saved one
@@ -132,6 +135,7 @@ export default function ClientDemo({
   pets = [],
   activePet = 'all',
   onConsultationSaved,
+  onCallCancelled,
   onShowConsultations,
   resumeScreen,
   onResumeBack,
@@ -339,6 +343,33 @@ export default function ClientDemo({
     )
   }
 
+  // No rescheduling in the demo: cancel (refunded until 24 hours before) and book again
+  function cancelCall(slot: BookedSlot) {
+    const refundable = canCancelFree(slot.date)
+    const refund = refundable ? slot.paid ?? tiers[selectedTierId].callPrice ?? 0 : 0
+    const remaining = callSlots.filter((s) => s.id !== slot.id)
+    // Saved straight away: the caller closes the flow, so the usual effect wouldn't run
+    localStorage.setItem('specialist.client.callSlots', JSON.stringify(remaining))
+    setCallSlots(remaining)
+    setActiveSlotId(null)
+    const record: PastConsultation = {
+      id: `consult-${Date.now()}`,
+      petIds: selectedPets.map((pet) => pet.id),
+      title: consult.title,
+      date: toIsoDate(new Date()),
+      expertName: consult.expert.name,
+      tierId: selectedTierId,
+      format: 'call',
+      summary: `Call booked for ${slot.dayLabel} at ${slot.timeLabel}, cancelled before it took place.`,
+      nextSteps: [],
+      status: refundable ? 'cancelled-refunded' : 'cancelled',
+      refund: refundable ? refund : undefined,
+    }
+    const message = refundable ? `Call cancelled · £${refund} refunded` : 'Call cancelled'
+    if (onCallCancelled) onCallCancelled(record, message)
+    else showHistory()
+  }
+
   const defaultPetIds = activePet !== 'all' && pets.some((p) => p.id === activePet) ? [activePet] : []
 
   return (
@@ -450,6 +481,7 @@ export default function ClientDemo({
         )}
         {screen === 'call-slots' && (
           <CallSlotsScreen
+            expert={consult.expert}
             tierId={selectedTierId}
             fromChat={callFromChat}
             onSelect={(slot) => {
@@ -468,7 +500,9 @@ export default function ClientDemo({
             fromChat={callFromChat}
             onNext={() => {
               const paidId = activeSlot.id
-              setCallSlots((prev) => prev.map((s) => (s.id === paidId ? { ...s, confirmed: true } : s)))
+              const tier = tiers[selectedTierId]
+              const paid = callFromChat ? (tier.callPrice ?? 0) - tier.price : tier.callPrice ?? 0
+              setCallSlots((prev) => prev.map((s) => (s.id === paidId ? { ...s, confirmed: true, paid, fromChat: callFromChat } : s)))
               setScreen('call-upcoming')
             }}
           />
@@ -478,8 +512,11 @@ export default function ClientDemo({
             consult={consult}
             tierId={selectedTierId}
             slot={activeSlot}
+            refund={activeSlot.paid ?? tiers[selectedTierId].callPrice ?? 0}
+            fromChat={Boolean(activeSlot.fromChat)}
             pets={selectedPets}
             speciesId={effectiveSpecies}
+            onCancel={() => cancelCall(activeSlot)}
             onJoin={() => {
               setActiveSlotId(activeSlot.id)
               setScreen('call-active')
@@ -2032,10 +2069,12 @@ function ConsultationHistoryScreen({
 // ─── Call screens ─────────────────────────────────────────────────────────────
 
 function CallSlotsScreen({
+  expert,
   tierId,
   fromChat,
   onSelect,
 }: {
+  expert: PetContext['expert']
   tierId: ExpertTierId
   fromChat: boolean
   onSelect: (slot: CallSlot) => void
@@ -2043,7 +2082,8 @@ function CallSlotsScreen({
   const tier = tiers[tierId]
   const callPrice = tier.callPrice!
   const topUp = callPrice - tier.price
-  const slots = generateSlots()
+  // The matched expert's free times from their weekly hours
+  const [slots] = useState(() => generateSlots(expert.weeklyHours, expert.name))
   const grouped = groupSlotsByDay(slots)
   const [activeDayIndex, setActiveDayIndex] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
@@ -2058,8 +2098,11 @@ function CallSlotsScreen({
           30-min call
         </p>
         <h2 className="text-[var(--color-slate-100)] text-[17px] font-semibold leading-tight">
-          Choose a time
+          {expert.firstName}'s free times
         </h2>
+        <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>
+          Free cancellation up to 24 hours before. To change the time, cancel and book again.
+        </p>
       </div>
 
       {/* Day strip */}
@@ -2103,6 +2146,11 @@ function CallSlotsScreen({
           </div>
         )}
 
+        {grouped.length === 0 && (
+          <p className="text-[12px] leading-relaxed" style={{ color: 'var(--color-slate-400)' }}>
+            {expert.firstName} has no free times in the next 7 days. You can chat instead, or try another expert.
+          </p>
+        )}
         <p className="text-[12px] font-semibold mb-3 text-[var(--color-slate-100)]">
           {activeGroup?.dayLabel}
         </p>
@@ -2198,7 +2246,7 @@ function CallConfirmScreen({
       </div>
 
       <p className="text-[11px] mb-4 -mt-1" style={{ color: 'var(--color-slate-400)' }}>
-        Calls are recorded for your safety and stored securely.
+        Calls are recorded for your safety and stored securely. {freeCancellationLabel(slot.date)}.
       </p>
 
       {/* Price summary */}
@@ -2266,19 +2314,28 @@ function CallUpcomingScreen({
   consult,
   tierId,
   slot,
+  refund,
+  fromChat,
   pets,
   speciesId,
+  onCancel,
   onJoin,
 }: {
   consult: PetContext
   tierId: ExpertTierId
   slot: CallSlot
+  // What a cancellation would refund while it's still free (the top-up, for a call from a chat)
+  refund: number
+  fromChat: boolean
   pets: PetProfile[]
   speciesId: SpeciesId
+  onCancel: () => void
   onJoin: () => void
 }) {
   const expert = consult.expert
   const [now, setNow] = useState(() => new Date())
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const refundable = canCancelFree(slot.date, now)
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000)
@@ -2330,6 +2387,10 @@ function CallUpcomingScreen({
               svg: <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true"><rect x="5" y="1" width="5" height="8" rx="2.5" stroke="var(--color-slate-400)" strokeWidth="1.3"/><path d="M2.5 7.5a5 5 0 0010 0M7.5 12.5v2" stroke="var(--color-slate-400)" strokeWidth="1.3" strokeLinecap="round"/></svg>,
               label: 'In-app call · recorded for auditing',
             },
+            {
+              svg: <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true"><path d="M2 7.5l3.5 3.5L13 3.5" stroke="var(--color-slate-400)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+              label: freeCancellationLabel(slot.date, now),
+            },
           ] as { svg: React.ReactNode; label: string }[]).map(({ svg, label }) => (
             <div key={label} className="flex items-center gap-3">
               <span className="flex-shrink-0 w-5 flex items-center justify-center">{svg}</span>
@@ -2373,6 +2434,37 @@ function CallUpcomingScreen({
             Demo — join now
           </button>
         </>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setConfirmCancel(true)}
+        className="w-full min-h-11 mt-4 rounded-2xl text-[12px] font-semibold text-[var(--color-slate-400)]"
+      >
+        Cancel call
+      </button>
+
+      {confirmCancel && (
+        <Sheet label="Cancel this call?" onClose={() => setConfirmCancel(false)}>
+          <p className="text-[15px] leading-snug font-semibold mb-2 text-[var(--color-slate-100)]">
+            {refundable
+              ? `Cancel your call with ${expert.name} on ${slot.dayLabel} at ${slot.timeLabel}?`
+              : 'Cancel this call?'}
+          </p>
+          <p className="text-[13px] leading-relaxed mb-6 text-[var(--color-slate-400)]">
+            {refundable
+              ? `You'll get a full refund of £${refund}.${fromChat ? ' That is the extra you paid for the call; your chat stays paid for.' : ''}`
+              : "It's less than 24 hours before your call, so this can't be refunded."}
+          </p>
+          <AccentBtn onClick={() => setConfirmCancel(false)} className="mb-3">Keep my call</AccentBtn>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="w-full min-h-12 rounded-2xl border text-[13px] font-semibold border-[var(--color-slate-700)] bg-[var(--color-slate-900)] text-[var(--color-slate-200)]"
+          >
+            Cancel call
+          </button>
+        </Sheet>
       )}
     </div>
   )

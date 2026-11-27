@@ -288,6 +288,16 @@ export type PastConsultation = {
   nextSteps: string[]
   // Pages the written outcome is based on (seeded consultations only)
   sources?: { label: string; url: string }[]
+  // A booked call that was cancelled; absent for consultations that took place
+  status?: 'cancelled-refunded' | 'cancelled'
+  // Amount refunded, for 'cancelled-refunded'
+  refund?: number
+}
+
+export function consultationStatusLabel(consultation: PastConsultation): string | null {
+  if (consultation.status === 'cancelled-refunded') return 'Cancelled · Refunded'
+  if (consultation.status === 'cancelled') return 'Cancelled'
+  return null
 }
 
 // Sourced, scripted content (checked 27 Nov 2026). Wording is kept as written; don't paraphrase it.

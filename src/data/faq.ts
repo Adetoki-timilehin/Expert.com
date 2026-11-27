@@ -43,6 +43,11 @@ export const faqItems: FaqItem[] = [
   },
   {
     category: 'Clients',
+    question: 'Can I cancel or change a call?',
+    answer: 'You can cancel a booked call for a full refund up to 24 hours before it starts. After that, cancelling isn’t refunded. Calls can’t be moved to another time: cancel it and book a new time instead. If you switched from a chat to a call, the refund is the extra you paid for the call; the chat stays paid for.',
+  },
+  {
+    category: 'Clients',
     question: 'What happens if no Expert is available?',
     answer: 'You aren’t charged, because you only pay once you’ve seen your matched expert and confirmed. You can try again a little later. In this prototype an expert is always found.',
   },

@@ -249,6 +249,11 @@ export default function ClientApp() {
         onExit={() => closeFlow('home')}
         onShowConsultations={() => closeFlow('consultations')}
         onConsultationSaved={saveConsultation}
+        onCallCancelled={(record, message) => {
+          setConsultations((current) => [record, ...current])
+          closeFlow('consultations')
+          setToast(message)
+        }}
       />
     )
   }

@@ -13,6 +13,8 @@ export type OngoingConsultation = {
   petIds: string[]
   // "Fri 28 Nov · 14:00" for a booked call
   callLabel?: string
+  // Start of the booked call, ISO
+  callStartsAt?: string
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -62,5 +64,6 @@ export function readOngoingConsultation(now = new Date()): OngoingConsultation |
     title: consult.title,
     petIds: Array.isArray(petIds) ? petIds : [],
     callLabel: nextCall ? `${nextCall.dayLabel} · ${nextCall.timeLabel}` : undefined,
+    callStartsAt: nextCall?.date,
   }
 }

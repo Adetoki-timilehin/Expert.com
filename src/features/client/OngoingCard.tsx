@@ -1,3 +1,4 @@
+import { freeCancellationLabel } from '../../data/availability'
 import { tiers } from '../../data/tiers'
 import type { PetProfile } from '../../data/household'
 import { ChevronRight } from './ClientAtoms'
@@ -38,6 +39,9 @@ export default function OngoingCard({
         <span className="block text-[11px] mt-0.5 truncate text-[var(--color-slate-200)]">
           {ongoing.expertName} · {ongoing.kind === 'call' && ongoing.callLabel ? ongoing.callLabel : tiers[ongoing.tierId].name}
         </span>
+        {ongoing.kind === 'call' && ongoing.callStartsAt && (
+          <span className="block text-[11px] mt-0.5 text-[var(--color-slate-400)]">{freeCancellationLabel(new Date(ongoing.callStartsAt))}</span>
+        )}
       </span>
       <ChevronRight />
     </button>

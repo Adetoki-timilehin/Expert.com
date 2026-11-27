@@ -1,6 +1,6 @@
 import { scopeNotice } from '../../data/pets'
 import { tiers } from '../../data/tiers'
-import { formatShortDate, type PastConsultation, type PetProfile } from '../../data/household'
+import { consultationStatusLabel, formatShortDate, type PastConsultation, type PetProfile } from '../../data/household'
 import { SectionLabel } from './ClientAtoms'
 import PetAvatar from './PetAvatar'
 
@@ -20,6 +20,7 @@ export default function ConsultationDetailScreen({
       <div className="pt-2 pb-5">
         <p className="text-[11px] uppercase tracking-wide font-semibold text-[var(--color-slate-400)]">
           {formatShortDate(consultation.date)} · {consultation.format === 'call' ? 'Call' : 'Chat'}
+          {consultationStatusLabel(consultation) && ` · ${consultationStatusLabel(consultation)}`}
         </p>
         <h1 className="font-display text-[26px] leading-tight text-[var(--color-slate-100)]">{consultation.title}</h1>
       </div>
@@ -50,22 +51,32 @@ export default function ConsultationDetailScreen({
         )}
       </div>
 
-      <SectionLabel className="mb-2">Expert summary</SectionLabel>
-      <p className="rounded-3xl p-4 mb-4 border text-[13px] leading-[1.65] bg-[var(--color-slate-900)] border-[var(--color-slate-700)] text-[var(--color-slate-200)]">
-        {consultation.summary}
-      </p>
+      {consultation.status ? (
+        // A cancelled call has no outcome, just what happened and any refund
+        <p className="rounded-3xl p-4 mb-4 border text-[13px] leading-[1.65] bg-[var(--color-slate-900)] border-[var(--color-slate-700)] text-[var(--color-slate-200)]">
+          {consultation.summary}
+          {consultation.refund ? ` £${consultation.refund} was refunded to your Visa ending 4242.` : ' It was cancelled less than 24 hours before, so it was not refunded.'}
+        </p>
+      ) : (
+        <>
+          <SectionLabel className="mb-2">Expert summary</SectionLabel>
+          <p className="rounded-3xl p-4 mb-4 border text-[13px] leading-[1.65] bg-[var(--color-slate-900)] border-[var(--color-slate-700)] text-[var(--color-slate-200)]">
+            {consultation.summary}
+          </p>
 
-      <SectionLabel className="mb-2">Next steps</SectionLabel>
-      <div className="rounded-3xl p-4 mb-4 space-y-3 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
-        {consultation.nextSteps.map((step, index) => (
-          <div key={step} className="flex items-start gap-3">
-            <span className="w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
-              {index + 1}
-            </span>
-            <span className="text-[12px] leading-relaxed text-[var(--color-slate-200)]">{step}</span>
+          <SectionLabel className="mb-2">Next steps</SectionLabel>
+          <div className="rounded-3xl p-4 mb-4 space-y-3 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
+            {consultation.nextSteps.map((step, index) => (
+              <div key={step} className="flex items-start gap-3">
+                <span className="w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
+                  {index + 1}
+                </span>
+                <span className="text-[12px] leading-relaxed text-[var(--color-slate-200)]">{step}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
       {consultation.sources && consultation.sources.length > 0 && (
         <>
