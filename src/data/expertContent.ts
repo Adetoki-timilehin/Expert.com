@@ -80,16 +80,16 @@ export const PET_CARDS: Record<string, PetCard> = {
   },
   // Seeded calls: profile basics only, nothing clinical
   'call-1': {
-    name: 'Biscuit',
+    name: 'Bonnie',
     species: 'dog',
     breed: 'Cockapoo',
-    sex: 'male',
+    sex: 'female',
     age: '3 years',
     weightKg: 9,
     neutered: true,
     conditions: [],
     medications: [],
-    vetPractice: 'Elmfield Veterinary Practice',
+    vetPractice: 'Fernhill Vets',
     profileUpdatedAgo: '2 months ago',
   },
   'call-2': {
