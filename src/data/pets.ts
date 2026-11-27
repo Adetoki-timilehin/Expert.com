@@ -228,15 +228,22 @@ export const expertsByTier: Record<ExpertTierId, PetExpert[]> = {
 
 export type PetDetails = Partial<Record<'duration' | 'seenVet' | 'age', string>>
 
+// A pet from the owner's profile, as far as the consultation needs it
+export type ConsultPet = { id: string; name: string; speciesId: SpeciesId }
+
 export type PetContext = {
   expert: PetExpert & { clientMessage: string; expertMessage: string }
   petLabel: string
+  // Short name for the consultation in history, e.g. "Food and weight"
+  title: string
   matchReason: string
   includedExpert: string
   matchingNoun: string
   matchingDescription: string
   consultationSummary: string
   nextSteps: string[]
+  // One follow-up reminder per profile pet, saved when the consultation completes
+  followUps: { petId: string; title: string; inDays: number }[]
 }
 
 // How each topic reads as a sentence when the first message is written for the owner
@@ -263,6 +270,8 @@ export function buildPetContext(input: {
   details: PetDetails
   text: string
   matchIndex?: number
+  // Profile pets the consultation is about. Empty or absent means "another pet" (species only).
+  pets?: ConsultPet[]
 }): PetContext {
   const species = speciesOptions.find((s) => s.id === input.speciesId) ?? speciesOptions[0]
   const topicLabels = topicsFor(input.topicIds).map((t) => t.label.toLowerCase())
@@ -270,6 +279,9 @@ export function buildPetContext(input: {
   const expert = experts[(input.matchIndex ?? 0) % experts.length]
   const tier = tiers[input.tierId]
   const topicPhrase = topicLabels.length > 0 ? joinWords(topicLabels) : 'general care'
+  const pets = input.pets ?? []
+  const petNames = joinWords(pets.map((pet) => pet.name))
+  const topicTitle = topicsFor(input.topicIds).map((t, i) => (i === 0 ? t.label : t.label.toLowerCase()))
 
   const ageSentence: Record<string, string> = {
     'Under 1': 'They are under a year old.',
@@ -285,7 +297,8 @@ export function buildPetContext(input: {
   const clientMessage = input.text.trim()
     ? input.text.trim()
     : [
-        `Hi ${expert.firstName}, I'd like some help with my ${species.noun}.`,
+        // Names only: the expert sees the pet profile alongside the chat, so no details are repeated here
+        `Hi ${expert.firstName}, I'd like some help with ${pets.length > 0 ? petNames : `my ${species.noun}`}.`,
         ...topicsFor(input.topicIds).map((topic) => topicSentences[topic.id]),
         ...detailBits,
       ].join(' ')
@@ -296,7 +309,8 @@ export function buildPetContext(input: {
 
   return {
     expert: { ...expert, clientMessage, expertMessage },
-    petLabel: `${species.label} · ${joinWords(topicsFor(input.topicIds).map((t) => t.label))}`,
+    petLabel: `${pets.length > 0 ? petNames : species.label} · ${joinWords(topicsFor(input.topicIds).map((t) => t.label))}`,
+    title: topicTitle.length > 0 ? joinWords(topicTitle) : 'General question',
     matchReason: `${expert.firstName} works with ${species.noun === 'pet' ? 'pets' : `${species.noun}s`} and is matched on what you told us: ${topicPhrase}.`,
     includedExpert: `Matched to a ${tier.name}`,
     matchingNoun: 'pet experts',
@@ -307,5 +321,6 @@ export function buildPetContext(input: {
       'Take photos or short videos to show your vet',
       'Book an appointment with your own vet if it continues or gets worse, and call straight away if your pet seems in distress',
     ],
+    followUps: pets.map((pet) => ({ petId: pet.id, title: `Check how ${pet.name} is doing`, inDays: 14 })),
   }
 }

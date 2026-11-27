@@ -4,15 +4,18 @@ import AppShell from '../../components/layout/AppShell'
 import {
   formatShortDate,
   loadActivePet,
+  loadConsultations,
   loadPets,
   loadReminders,
   loadTab,
   nextDueDate,
   saveActivePet,
+  saveConsultations,
   savePets,
   saveReminders,
   saveTab,
   type ActivePet,
+  type PastConsultation,
   type PetProfile,
   type Reminder,
 } from '../../data/household'
@@ -57,6 +60,7 @@ export default function ClientApp() {
   const [pets, setPets] = useState<PetProfile[]>(loadPets)
   const [reminders, setReminders] = useState<Reminder[]>(loadReminders)
   const [activePet, setActivePet] = useState<ActivePet>(loadActivePet)
+  const [consultations, setConsultations] = useState<PastConsultation[]>(loadConsultations)
   // Open on load means the user was mid-flow when they left, so the flow restores its screen
   const [flowOpen, setFlowOpen] = useState(() => localStorage.getItem(FLOW_OPEN_KEY) === 'true')
   const [flowFresh, setFlowFresh] = useState(false)
@@ -66,6 +70,7 @@ export default function ClientApp() {
   useEffect(() => savePets(pets), [pets])
   useEffect(() => saveReminders(reminders), [reminders])
   useEffect(() => saveActivePet(activePet), [activePet])
+  useEffect(() => saveConsultations(consultations), [consultations])
   useEffect(() => localStorage.setItem(FLOW_OPEN_KEY, String(flowOpen)), [flowOpen])
 
   useEffect(() => {
@@ -105,6 +110,12 @@ export default function ClientApp() {
     setTab('home')
   }
 
+  function saveConsultation(consultation: PastConsultation, followUps: Omit<Reminder, 'id'>[]) {
+    setConsultations((current) => [consultation, ...current])
+    const stamp = Date.now()
+    setReminders((current) => [...current, ...followUps.map((reminder, i) => ({ ...reminder, id: `r-${stamp}-${i}` }))])
+  }
+
   function completeReminder(id: string) {
     const reminder = reminders.find((r) => r.id === id)
     if (!reminder) return
@@ -139,7 +150,15 @@ export default function ClientApp() {
   }
 
   if (flowOpen) {
-    return <ClientDemo fresh={flowFresh} onExit={exitFlow} />
+    return (
+      <ClientDemo
+        fresh={flowFresh}
+        pets={pets}
+        activePet={resolvedActivePet}
+        onExit={exitFlow}
+        onConsultationSaved={saveConsultation}
+      />
+    )
   }
 
   let content: ReactNode

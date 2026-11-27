@@ -2,6 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import AppShell from '../../components/layout/AppShell'
 import FeedbackPrompt from '../../components/feedback/FeedbackPrompt'
 import { AccentBtn, Chip, EmergencyCard } from './ClientAtoms'
+import PetAvatar from './PetAvatar'
+import PetStrip from './PetStrip'
+import { PawIcon } from './PetSwitcher'
+import {
+  formatShortDate,
+  isoDateFromToday,
+  toIsoDate,
+  type ActivePet,
+  type PastConsultation,
+  type PetProfile,
+  type Reminder,
+} from '../../data/household'
 import {
   buildPetContext,
   eligibleTiersFor,
@@ -72,15 +84,36 @@ function getInitialTopics(): TopicId[] {
   return saved.filter((id) => topicOptions.some((t) => t.id === id))
 }
 
+// A follow-up reminder added when a consultation completes, kept so the completion screen
+// can still say what was added after a reload
+type FollowUpNote = { petName: string; title: string; dueDate: string }
+
 type ClientDemoProps = {
   // Leaves the consultation flow (the app's Home). Without it, Home goes to the flow's landing.
   onExit?: () => void
   // Start at the landing screen rather than restoring the saved screen
   fresh?: boolean
+  // The owner's pets. Without them, the landing asks for a species as before.
+  pets?: PetProfile[]
+  // Preselected on a fresh start ('all' preselects nothing)
+  activePet?: ActivePet
+  // Called once when a chat or call completes. The caller owns household state and saves both.
+  onConsultationSaved?: (consultation: PastConsultation, followUps: Omit<Reminder, 'id'>[]) => void
 }
 
-export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = {}) {
+export default function ClientDemo({
+  onExit,
+  fresh = false,
+  pets = [],
+  activePet = 'all',
+  onConsultationSaved,
+}: ClientDemoProps = {}) {
   const [screen, setScreen] = useState<Screen>(() => (fresh ? 'landing' : getInitialClientScreen()))
+  // Profile pets the consultation is about; empty means "another pet" (species only)
+  const [petIds, setPetIds] = useState<string[]>(() => readJson<string[]>('specialist.client.consultPets', []))
+  // On a fresh start the landing ignores the last request and preselects the active pet
+  const [landingFresh, setLandingFresh] = useState(fresh)
+  const [followUpNotes, setFollowUpNotes] = useState<FollowUpNote[]>(() => readJson<FollowUpNote[]>('specialist.client.followUpNotes', []))
   const [speciesId, setSpeciesId] = useState<SpeciesId | null>(getInitialSpecies)
   const [topicIds, setTopicIds] = useState<TopicId[]>(getInitialTopics)
   const [details, setDetails] = useState<PetDetails>(() => readJson<PetDetails>('specialist.client.details', {}))
@@ -124,8 +157,12 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
     callSlots.find((s) => s.id === activeSlotId) ??
     upcomingSlots[0] ??
     null
+  const selectedPets = pets.filter((pet) => petIds.includes(pet.id))
+  // Mixed species: the first selected pet decides matching
+  const effectiveSpecies: SpeciesId = selectedPets[0]?.speciesId ?? speciesId ?? 'dog'
   const consult = buildPetContext({
-    speciesId: speciesId ?? 'dog',
+    speciesId: effectiveSpecies,
+    pets: selectedPets,
     topicIds,
     tierId: selectedTierId,
     details,
@@ -143,6 +180,14 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
     localStorage.setItem('specialist.client.details', JSON.stringify(details))
     localStorage.setItem('specialist.client.request', requestText)
   }, [speciesId, topicIds, details, requestText])
+
+  useEffect(() => {
+    localStorage.setItem('specialist.client.consultPets', JSON.stringify(petIds))
+  }, [petIds])
+
+  useEffect(() => {
+    localStorage.setItem('specialist.client.followUpNotes', JSON.stringify(followUpNotes))
+  }, [followUpNotes])
 
   useEffect(() => {
     localStorage.setItem('specialist.client.chatReturn', chatReturnScreen)
@@ -194,15 +239,51 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
 
   const goHome = onExit ?? (() => setScreen('landing'))
 
+  // Saves the finished consultation and its follow-up reminders (through the caller)
+  function saveCompleted(completedFormat: ConsultFormat) {
+    const followUps = consult.followUps.map((followUp) => ({
+      petId: followUp.petId,
+      type: 'other' as const,
+      title: followUp.title,
+      dueDate: isoDateFromToday(followUp.inDays),
+      repeat: 'none' as const,
+    }))
+    onConsultationSaved?.(
+      {
+        id: `consult-${Date.now()}`,
+        petIds: selectedPets.map((pet) => pet.id),
+        title: consult.title,
+        date: toIsoDate(new Date()),
+        expertName: consult.expert.name,
+        tierId: selectedTierId,
+        format: completedFormat,
+        summary: consult.consultationSummary,
+        nextSteps: consult.nextSteps,
+      },
+      followUps,
+    )
+    setFollowUpNotes(
+      onConsultationSaved
+        ? followUps.map((f) => ({ petName: pets.find((p) => p.id === f.petId)?.name ?? '', title: f.title, dueDate: f.dueDate }))
+        : [],
+    )
+  }
+
+  const defaultPetIds = activePet !== 'all' && pets.some((p) => p.id === activePet) ? [activePet] : []
+
   return (
     <AppShell onBack={goBack} onHome={goHome}>
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {screen === 'landing' && (
           <LandingScreen
-            initialSpecies={speciesId}
-            initialTopics={topicIds}
+            pets={pets}
+            initialPetIds={landingFresh ? defaultPetIds : petIds.filter((id) => pets.some((p) => p.id === id))}
+            initialSpecies={landingFresh ? null : speciesId}
+            initialTopics={landingFresh ? [] : topicIds}
             onHistory={() => setScreen('history')}
-            onNext={(nextSpecies, nextTopics) => {
+            onNext={(nextSpecies, nextTopics, nextPetIds) => {
+              setLandingFresh(false)
+              setPetIds(nextPetIds)
               setSpeciesId(nextSpecies)
               setTopicIds(nextTopics)
               setSelectedTierId(recommendTierFor(nextTopics))
@@ -221,6 +302,8 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
         )}
         {screen === 'intake' && (
           <IntakeScreen
+            // Age is on the profile, so don't ask for it
+            hideAge={selectedPets.length > 0}
             initialDetails={details}
             initialText={requestText}
             onBack={() => setScreen('landing')}
@@ -280,7 +363,10 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
               setCallFromChat(true)
               setScreen('call-slots')
             }}
+            pets={selectedPets}
+            speciesId={effectiveSpecies}
             onComplete={() => {
+              saveCompleted('chat')
               setConsultationComplete(true)
               localStorage.setItem('specialist.client.consultationComplete', 'true')
               setScreen('complete')
@@ -312,6 +398,8 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
             consult={consult}
             tierId={selectedTierId}
             slot={activeSlot}
+            pets={selectedPets}
+            speciesId={effectiveSpecies}
             onJoin={() => setScreen('call-active')}
           />
         )}
@@ -319,7 +407,10 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
           <CallActiveScreen
             consult={consult}
             tierId={selectedTierId}
+            pets={selectedPets}
+            speciesId={effectiveSpecies}
             onComplete={() => {
+              saveCompleted('call')
               if (activeSlotId) {
                 setCallSlots((prev) => prev.filter((s) => s.id !== activeSlotId))
                 setActiveSlotId(null)
@@ -331,6 +422,7 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
         {screen === 'call-complete' && (
           <CallCompleteScreen
             consult={consult}
+            followUpNotes={followUpNotes}
             onHistory={() => setScreen('history')}
             onHome={goHome}
           />
@@ -338,6 +430,7 @@ export default function ClientDemo({ onExit, fresh = false }: ClientDemoProps = 
         {screen === 'complete' && (
           <ConsultationCompleteScreen
             consult={consult}
+            followUpNotes={followUpNotes}
             tierId={selectedTierId}
             onHistory={() => setScreen('history')}
             onHome={() => setScreen('landing')}
@@ -401,18 +494,39 @@ function ExpertPhoto({ expert, className }: { expert: { name: string; image: str
 // ─── Screen 1: Landing ────────────────────────────────────────────────────────
 
 function LandingScreen({
+  pets,
+  initialPetIds,
   initialSpecies,
   initialTopics,
   onHistory,
   onNext,
 }: {
+  pets: PetProfile[]
+  initialPetIds: string[]
   initialSpecies: SpeciesId | null
   initialTopics: TopicId[]
   onHistory: () => void
-  onNext: (species: SpeciesId, topics: TopicId[]) => void
+  // `species` is the first selected pet's species when profile pets are chosen
+  onNext: (species: SpeciesId, topics: TopicId[], petIds: string[]) => void
 }) {
+  const [petIds, setPetIds] = useState<string[]>(initialPetIds)
+  // "Another pet" (not on the profile) reveals the species chips. It can't be combined with profile pets.
+  const [otherPet, setOtherPet] = useState(pets.length === 0 || (initialPetIds.length === 0 && initialSpecies !== null))
   const [species, setSpecies] = useState<SpeciesId | null>(initialSpecies)
   const [topics, setTopics] = useState<TopicId[]>(initialTopics)
+
+  function togglePet(id: string) {
+    setOtherPet(false)
+    setPetIds((current) => (current.includes(id) ? current.filter((p) => p !== id) : [...current, id]))
+  }
+
+  function chooseOtherPet() {
+    setPetIds([])
+    setOtherPet(!otherPet)
+  }
+
+  const selectedPets = pets.filter((pet) => petIds.includes(pet.id))
+  const chosenSpecies: SpeciesId | null = selectedPets[0]?.speciesId ?? (otherPet ? species : null)
   const [emergency, setEmergency] = useState(false)
   const [showEmergencyCard, setShowEmergencyCard] = useState(false)
 
@@ -433,7 +547,7 @@ function LandingScreen({
     return <EmergencyCard onClose={() => setShowEmergencyCard(false)} />
   }
 
-  const ready = species !== null && topics.length > 0
+  const ready = chosenSpecies !== null && topics.length > 0
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -471,27 +585,51 @@ function LandingScreen({
         Get help with your pet
       </h1>
 
-      {/* Species */}
-      <div className="mb-6">
-        <p className="text-[10px] uppercase tracking-wide font-semibold mb-3 text-[var(--color-slate-400)]">
-          Which pet is it about?
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {speciesOptions.map((option) => (
-            <Chip
-              key={option.id}
-              label={option.label}
-              selected={species === option.id}
-              onClick={() => setSpecies(species === option.id ? null : option.id)}
-            />
-          ))}
-        </div>
-        {species === 'small-pet' && (
-          <p className="text-[11px] mt-2" style={{ color: 'var(--color-slate-400)' }}>
-            {speciesOptions.find((o) => o.id === 'small-pet')?.hint}
+      {/* Pets from the profile, plus "Another pet" */}
+      {pets.length > 0 && (
+        <div className="mb-6">
+          <p className="text-[10px] uppercase tracking-wide font-semibold mb-1 text-[var(--color-slate-400)]">
+            Who's this about?
           </p>
-        )}
-      </div>
+          <p className="text-[11px] mb-3" style={{ color: 'var(--color-slate-600)' }}>Pick one or more</p>
+          <div className="flex flex-wrap gap-4">
+            {pets.map((pet) => (
+              <PetChoice key={pet.id} label={pet.name} selected={petIds.includes(pet.id)} onClick={() => togglePet(pet.id)}>
+                <PetAvatar pet={pet} />
+              </PetChoice>
+            ))}
+            <PetChoice label="Another pet" selected={otherPet} onClick={chooseOtherPet}>
+              <span className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'var(--color-slate-800)' }}>
+                <PawIcon />
+              </span>
+            </PetChoice>
+          </div>
+        </div>
+      )}
+
+      {/* Species, for a pet that isn't on the profile */}
+      {otherPet && (
+        <div className="mb-6">
+          <p className="text-[10px] uppercase tracking-wide font-semibold mb-3 text-[var(--color-slate-400)]">
+            {pets.length > 0 ? 'What kind of pet?' : 'Which pet is it about?'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {speciesOptions.map((option) => (
+              <Chip
+                key={option.id}
+                label={option.label}
+                selected={species === option.id}
+                onClick={() => setSpecies(species === option.id ? null : option.id)}
+              />
+            ))}
+          </div>
+          {species === 'small-pet' && (
+            <p className="text-[11px] mt-2" style={{ color: 'var(--color-slate-400)' }}>
+              {speciesOptions.find((o) => o.id === 'small-pet')?.hint}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Topics */}
       <div className="mb-6">
@@ -536,7 +674,7 @@ function LandingScreen({
         </button>
       </div>
 
-      <AccentBtn onClick={() => species && onNext(species, topics)} disabled={!ready} className="mt-auto">
+      <AccentBtn onClick={() => chosenSpecies && onNext(chosenSpecies, topics, petIds)} disabled={!ready} className="mt-auto">
         Tell us more
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="M3 8h10M9 4l4 4-4 4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
@@ -547,6 +685,35 @@ function LandingScreen({
         From £{lowestPrice()} · No subscription required
       </p>
     </div>
+  )
+}
+
+function PetChoice({
+  label,
+  selected,
+  onClick,
+  children,
+}: {
+  label: string
+  selected: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={selected} className="flex flex-col items-center gap-1.5 w-16">
+      <span
+        className="rounded-full p-0.5 border-2 transition-colors"
+        style={{ borderColor: selected ? 'var(--color-accent)' : 'transparent' }}
+      >
+        {children}
+      </span>
+      <span
+        className="max-w-full truncate text-[11px] font-semibold"
+        style={{ color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}
+      >
+        {label}
+      </span>
+    </button>
   )
 }
 
@@ -610,11 +777,13 @@ function TierBadge({ tierId, size = 'sm' }: { tierId: ExpertTierId; size?: 'sm' 
 // ─── Screen 2: Tell us more ───────────────────────────────────────────────────
 
 function IntakeScreen({
+  hideAge,
   initialDetails,
   initialText,
   onBack,
   onNext,
 }: {
+  hideAge: boolean
   initialDetails: PetDetails
   initialText: string
   onBack: () => void
@@ -663,6 +832,7 @@ function IntakeScreen({
       {/* Follow-up questions */}
       <div className="space-y-5 mb-6">
         {intakeFields.map((field) => {
+          if (field.type === 'chips' && field.id === 'age' && hideAge) return null
           if (field.type === 'chips') {
             return (
               <div key={field.id}>
@@ -1393,11 +1563,15 @@ function MatchConfirmationScreen({
 function ChatScreen({
   consult,
   tierId,
+  pets,
+  speciesId,
   onBookCall,
   onComplete,
 }: {
   consult: PetContext
   tierId: ExpertTierId
+  pets: PetProfile[]
+  speciesId: SpeciesId
   onBookCall: () => void
   onComplete: () => void
 }) {
@@ -1503,6 +1677,8 @@ function ChatScreen({
           </div>
         </div>
       </div>
+
+      <PetStrip pets={pets} speciesId={speciesId} sharedWith={expert.firstName} />
 
       {/* Messages */}
       <div ref={messagesRef} className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-4 min-h-0">
@@ -1627,11 +1803,13 @@ function ChatScreen({
 
 function ConsultationCompleteScreen({
   consult,
+  followUpNotes,
   tierId,
   onHistory,
   onHome,
 }: {
   consult: PetContext
+  followUpNotes: FollowUpNote[]
   tierId: ExpertTierId
   onHistory: () => void
   onHome: () => void
@@ -1688,6 +1866,8 @@ function ConsultationCompleteScreen({
         </div>
       </div>
 
+      <FollowUpConfirmation notes={followUpNotes} />
+
       {/* Receipt */}
       <div className="rounded-2xl p-4 mb-4 border border-[var(--color-slate-700)]" style={{ background: 'var(--color-slate-900)' }}>
         <p className="text-[10px] uppercase tracking-wide font-semibold mb-3" style={{ color: 'var(--color-slate-400)' }}>Receipt</p>
@@ -1736,6 +1916,25 @@ function ConsultationCompleteScreen({
       >
         Start a new request
       </button>
+    </div>
+  )
+}
+
+// "Added to Bella's reminders: Check how Bella is doing · 11 Dec"
+function FollowUpConfirmation({ notes }: { notes: FollowUpNote[] }) {
+  if (notes.length === 0) return null
+  return (
+    <div className="rounded-2xl px-4 py-3 mb-4 space-y-1.5 bg-[var(--color-accent-soft)]" role="status">
+      {notes.map((note) => (
+        <div key={note.petName + note.title} className="flex items-start gap-2">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className="flex-shrink-0 mt-0.5">
+            <path d="M2.5 6.5l2.5 2.5 4.5-5" stroke="var(--color-accent)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          <p className="text-[12px] leading-snug text-[var(--color-slate-200)]">
+            Added to {note.petName}'s reminders: <strong className="text-[var(--color-slate-100)]">{note.title}</strong> · {formatShortDate(note.dueDate)}
+          </p>
+        </div>
+      ))}
     </div>
   )
 }
@@ -2087,11 +2286,15 @@ function CallUpcomingScreen({
   consult,
   tierId,
   slot,
+  pets,
+  speciesId,
   onJoin,
 }: {
   consult: PetContext
   tierId: ExpertTierId
   slot: CallSlot
+  pets: PetProfile[]
+  speciesId: SpeciesId
   onJoin: () => void
 }) {
   const expert = consult.expert
@@ -2114,6 +2317,10 @@ function CallUpcomingScreen({
         <h2 className="text-[var(--color-slate-100)] text-[17px] font-semibold leading-tight">
           Your call is scheduled
         </h2>
+      </div>
+
+      <div className="-mx-6 mb-4 border-t border-[var(--color-slate-800)]">
+        <PetStrip pets={pets} speciesId={speciesId} sharedWith={expert.firstName} />
       </div>
 
       {/* Call card */}
@@ -2193,11 +2400,14 @@ function CallUpcomingScreen({
 
 function CallActiveScreen({
   consult,
-  tierId,
+  pets,
+  speciesId,
   onComplete,
 }: {
   consult: PetContext
   tierId: ExpertTierId
+  pets: PetProfile[]
+  speciesId: SpeciesId
   onComplete: () => void
 }) {
   const expert = consult.expert
@@ -2218,6 +2428,7 @@ function CallActiveScreen({
 
   return (
     <div className="flex flex-col flex-1 min-h-0 animate-fade-in" style={{ background: 'var(--color-ground-deep)' }}>
+      <PetStrip pets={pets} speciesId={speciesId} sharedWith={expert.firstName} />
       {/* Expert info */}
       <div className="flex flex-col items-center pt-10 pb-6 px-6">
         <div className="relative mb-4">
@@ -2297,10 +2508,12 @@ function CallActiveScreen({
 
 function CallCompleteScreen({
   consult,
+  followUpNotes,
   onHistory,
   onHome,
 }: {
   consult: PetContext
+  followUpNotes: FollowUpNote[]
   onHistory: () => void
   onHome: () => void
 }) {
@@ -2355,6 +2568,8 @@ function CallCompleteScreen({
           ))}
         </div>
       </div>
+
+      <FollowUpConfirmation notes={followUpNotes} />
 
       <AccentBtn onClick={onHistory} className="mb-3">
         View consultation history

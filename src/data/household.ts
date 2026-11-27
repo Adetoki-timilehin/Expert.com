@@ -42,6 +42,11 @@ function daysBetween(from: Date, to: Date): number {
   return Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / 86_400_000)
 }
 
+// Today plus a number of days, as a calendar date
+export function isoDateFromToday(days: number, today = new Date()): string {
+  return toIsoDate(addDays(today, days))
+}
+
 export function daysUntil(iso: string, today = new Date()): number {
   return daysBetween(today, parseIsoDate(iso))
 }
@@ -274,10 +279,56 @@ export type PastConsultation = {
   format: 'chat' | 'call'
   summary: string
   nextSteps: string[]
+  // Pages the written outcome is based on (seeded consultations only)
+  sources?: string[]
 }
 
-// Seeded from sourced content in a later step
-export const pastConsultations: PastConsultation[] = []
+// Sourced, scripted content (checked 27 Nov 2026). Wording is kept as written; don't paraphrase it.
+function seedPastConsultations(today = new Date()): PastConsultation[] {
+  return [
+    {
+      id: 'consult-milo-litter',
+      petIds: ['milo'],
+      title: 'Milo going outside his litter tray',
+      date: toIsoDate(addDays(today, -21)),
+      expertName: 'Dr Sarah Okafor',
+      tierId: 'verified-professional',
+      format: 'chat',
+      summary: "Sarah went through Milo's tray set-up and explained that a cat regularly toileting outside the tray may have a health problem, such as a urinary issue, so he should see your vet even though he seems well. She also covered how stress and tray set-up can play a part, and which signs would make it an emergency in a male cat.",
+      nextSteps: [
+        'Book a vet appointment for Milo and take a urine sample if you can',
+        'Call your vet straight away if he strains or passes little or no urine, or seems in pain',
+        'Give him at least two trays in quiet spots, spot-clean daily and replace the litter weekly, with unscented litter',
+        "Clean accidents with a biological or enzyme cleaner, and don't tell him off",
+      ],
+      sources: [
+        'https://www.rspca.org.uk/adviceandwelfare/pets/cats/environment/litter',
+        'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/symptoms/urine-problems-in-cats',
+        'https://cats.org.uk/help-and-advice/health/urinary-problems',
+      ],
+    },
+    {
+      id: 'consult-bella-weight',
+      petIds: ['bella'],
+      title: "Bella's food and weight",
+      date: toIsoDate(addMonths(today, -2)),
+      expertName: 'Natalie Chen',
+      tierId: 'academy-expert',
+      format: 'chat',
+      summary: "Natalie talked through Bella's meals and treats now that her arthritis has slowed her down. She explained that keeping Bella slim takes pressure off her joints, showed how to check her shape by feeling her ribs and looking for a waist, and suggested asking the vet practice about a weight plan.",
+      nextSteps: [
+        "Measure Bella's food carefully each day and cut back on treats",
+        'Check her shape: ribs easy to feel with a light touch, and a visible waist from above and the side',
+        'Ask your vet practice about a weight clinic and whether a weight-reduction food would suit her',
+        'Keep to regular short walks each day, unless your vet advises otherwise',
+      ],
+      sources: [
+        'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/obesity-in-dogs',
+        'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/arthritis-in-dogs',
+      ],
+    },
+  ]
+}
 
 // ─── Storage ──────────────────────────────────────────────────────────────────
 
@@ -286,6 +337,7 @@ const STORAGE_KEYS = {
   activePet: 'specialist.client.activePet',
   reminders: 'specialist.client.reminders',
   tab: 'specialist.client.tab',
+  consultations: 'specialist.client.consultations',
 } as const
 
 // Seeds the key when it's absent; falls back to the seed (without overwriting) when it's malformed.
@@ -334,6 +386,21 @@ export function loadReminders(): Reminder[] {
 
 export function saveReminders(reminders: Reminder[]) {
   localStorage.setItem(STORAGE_KEYS.reminders, JSON.stringify(reminders))
+}
+
+function isConsultation(item: unknown): item is PastConsultation {
+  const consultation = item as PastConsultation
+  return Boolean(consultation) && typeof consultation.id === 'string' && Array.isArray(consultation.petIds)
+    && typeof consultation.title === 'string' && typeof consultation.date === 'string' && Array.isArray(consultation.nextSteps)
+}
+
+// Stored newest first: new consultations are added at the front
+export function loadConsultations(): PastConsultation[] {
+  return loadList(STORAGE_KEYS.consultations, seedPastConsultations, isConsultation)
+}
+
+export function saveConsultations(consultations: PastConsultation[]) {
+  localStorage.setItem(STORAGE_KEYS.consultations, JSON.stringify(consultations))
 }
 
 // 'all' or a pet id
