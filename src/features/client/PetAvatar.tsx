@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { petInitials, type PetProfile } from '../../data/household'
 
 // Distinct initials colours per pet, built only from the existing tokens
@@ -21,12 +22,24 @@ export default function PetAvatar({
   size = 'md',
   className = '',
 }: {
-  pet: Pick<PetProfile, 'name' | 'image' | 'avatarTone'>
+  pet: Pick<PetProfile, 'name' | 'image' | 'imagePosition' | 'avatarTone'>
   size?: keyof typeof SIZES
   className?: string
 }) {
+  // The URL that failed to load, so a new photo gets a fresh try
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const base = `${SIZES[size]} rounded-full flex-shrink-0 ${className}`
-  if (pet.image) return <img src={pet.image} alt={pet.name} className={`${base} object-cover`}/>
+  if (pet.image && pet.image !== failedSrc) {
+    return (
+      <img
+        src={pet.image}
+        alt={pet.name}
+        onError={() => setFailedSrc(pet.image)}
+        className={`${base} object-cover`}
+        style={pet.imagePosition ? { objectPosition: pet.imagePosition } : undefined}
+      />
+    )
+  }
   const tone = AVATAR_TONES[(pet.avatarTone ?? 0) % AVATAR_TONES.length]
   return (
     <div

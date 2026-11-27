@@ -101,8 +101,10 @@ export type PetProfile = {
   medications: string[]
   vaccinations: Vaccination[]
   vetPractice: { name: string }
-  // Empty until photos are added; PetAvatar falls back to initials
+  // Photo URL; empty shows initials (PetAvatar also falls back if the photo fails to load)
   image: string
+  // CSS object-position for the photo, when the default centre crop misses the face
+  imagePosition?: string
   // Index into the avatar palette, fixed when the pet is added so colours don't shuffle
   avatarTone: number
   updatedAt: string
@@ -112,6 +114,12 @@ export const petSexLabels: Record<PetSex, string> = { female: 'Female', male: 'M
 
 // Fictional practice, used for both seeded pets
 const SEED_VET_PRACTICE = 'Elmfield Veterinary Practice'
+
+// Unsplash photos for the seeded pets (Unsplash License)
+const SEED_PHOTOS: Record<string, Pick<PetProfile, 'image' | 'imagePosition'>> = {
+  bella: { image: 'https://images.unsplash.com/photo-1594752221796-0bcad628adba?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=600' },
+  milo: { image: 'https://images.unsplash.com/photo-1771100515682-7cb724712ac9?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=600', imagePosition: 'center 30%' },
+}
 
 function seedPets(today = new Date()): PetProfile[] {
   return [
@@ -131,7 +139,7 @@ function seedPets(today = new Date()): PetProfile[] {
         { name: 'Annual booster', lastGiven: toIsoDate(addDays(today, -344)), nextDue: toIsoDate(addDays(today, 21)) },
       ],
       vetPractice: { name: SEED_VET_PRACTICE },
-      image: '',
+      ...SEED_PHOTOS.bella,
       avatarTone: 0,
       updatedAt: addMonths(today, -3).toISOString(),
     },
@@ -152,7 +160,7 @@ function seedPets(today = new Date()): PetProfile[] {
         { name: 'Annual vaccinations', lastGiven: toIsoDate(addDays(today, -355)), nextDue: toIsoDate(addDays(today, 10)) },
       ],
       vetPractice: { name: SEED_VET_PRACTICE },
-      image: '',
+      ...SEED_PHOTOS.milo,
       avatarTone: 1,
       updatedAt: addDays(today, -20).toISOString(),
     },
@@ -310,7 +318,10 @@ function isReminder(item: unknown): item is Reminder {
 }
 
 export function loadPets(): PetProfile[] {
-  return loadList(STORAGE_KEYS.pets, seedPets, isPet)
+  // Pets saved before photos existed: give the two seeded pets their photo
+  return loadList(STORAGE_KEYS.pets, seedPets, isPet).map((pet) =>
+    !pet.image && SEED_PHOTOS[pet.id] ? { ...pet, ...SEED_PHOTOS[pet.id] } : pet,
+  )
 }
 
 export function savePets(pets: PetProfile[]) {
