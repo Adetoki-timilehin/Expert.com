@@ -1,0 +1,346 @@
+import type { SpeciesId } from './pets'
+import type { ExpertTierId } from './tiers'
+
+// The client's household: the owner, their pets, care reminders and past consultations.
+// Every seeded date is worked out from today when the data is first stored, so the demo
+// never shows dates that have gone stale.
+
+// ─── Dates ────────────────────────────────────────────────────────────────────
+
+// Calendar dates are stored as local 'YYYY-MM-DD' so they don't shift with time zones.
+export function toIsoDate(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function parseIsoDate(iso: string): Date {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  return new Date(y, (m || 1) - 1, d || 1)
+}
+
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = startOfDay(date)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+// Clamps to the end of the month, so 31 Jan + 1 month is 28/29 Feb rather than early March.
+function addMonths(date: Date, months: number): Date {
+  const target = new Date(date.getFullYear(), date.getMonth() + months, 1)
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  target.setDate(Math.min(date.getDate(), lastDay))
+  return target
+}
+
+function daysBetween(from: Date, to: Date): number {
+  return Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / 86_400_000)
+}
+
+export function daysUntil(iso: string, today = new Date()): number {
+  return daysBetween(today, parseIsoDate(iso))
+}
+
+// "27 Feb", or "27 Feb 2027" when it isn't this year
+export function formatShortDate(iso: string, today = new Date()): string {
+  const date = parseIsoDate(iso)
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}),
+  })
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
+}
+
+// "3 months ago", for "Profile updated 3 months ago"
+export function timeAgo(iso: string, today = new Date()): string {
+  const days = daysBetween(new Date(iso), today)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  if (days < 14) return `${days} days ago`
+  if (days < 60) return `${plural(Math.round(days / 7), 'week')} ago`
+  if (days < 365) return `${plural(Math.round(days / 30.4), 'month')} ago`
+  return `${plural(Math.floor(days / 365), 'year')} ago`
+}
+
+// ─── Owner ────────────────────────────────────────────────────────────────────
+
+export const owner = {
+  firstName: 'Alex',
+  lastName: 'Morgan',
+  // Placeholder only; the demo takes no payment details
+  paymentCard: 'Visa •••• 4242',
+}
+
+// ─── Pets ─────────────────────────────────────────────────────────────────────
+
+export type PetSex = 'female' | 'male' | 'unknown'
+
+export type Vaccination = { name: string; lastGiven: string; nextDue: string }
+
+export type PetProfile = {
+  id: string
+  name: string
+  speciesId: SpeciesId
+  breed: string
+  sex: PetSex
+  birthDate: string
+  weightKg?: number
+  neutered?: boolean
+  microchipped?: boolean
+  indoor?: boolean
+  conditions: string[]
+  medications: string[]
+  vaccinations: Vaccination[]
+  vetPractice: { name: string }
+  // Empty until photos are added; PetAvatar falls back to initials
+  image: string
+  // Index into the avatar palette, fixed when the pet is added so colours don't shuffle
+  avatarTone: number
+  updatedAt: string
+}
+
+export const petSexLabels: Record<PetSex, string> = { female: 'Female', male: 'Male', unknown: 'Not sure' }
+
+// Fictional practice, used for both seeded pets
+const SEED_VET_PRACTICE = 'Elmfield Veterinary Practice'
+
+function seedPets(today = new Date()): PetProfile[] {
+  return [
+    {
+      id: 'bella',
+      name: 'Bella',
+      speciesId: 'dog',
+      breed: 'Labrador Retriever (yellow)',
+      sex: 'female',
+      birthDate: toIsoDate(addMonths(today, -(9 * 12 + 2))),
+      weightKg: 32,
+      neutered: true,
+      microchipped: true,
+      conditions: ['Mild arthritis'],
+      medications: [],
+      vaccinations: [
+        { name: 'Annual booster', lastGiven: toIsoDate(addDays(today, -344)), nextDue: toIsoDate(addDays(today, 21)) },
+      ],
+      vetPractice: { name: SEED_VET_PRACTICE },
+      image: '',
+      avatarTone: 0,
+      updatedAt: addMonths(today, -3).toISOString(),
+    },
+    {
+      id: 'milo',
+      name: 'Milo',
+      speciesId: 'cat',
+      breed: 'Domestic shorthair',
+      sex: 'male',
+      birthDate: toIsoDate(addMonths(today, -(2 * 12 + 1))),
+      weightKg: 4.5,
+      neutered: true,
+      microchipped: true,
+      indoor: true,
+      conditions: [],
+      medications: [],
+      vaccinations: [
+        { name: 'Annual vaccinations', lastGiven: toIsoDate(addDays(today, -355)), nextDue: toIsoDate(addDays(today, 10)) },
+      ],
+      vetPractice: { name: SEED_VET_PRACTICE },
+      image: '',
+      avatarTone: 1,
+      updatedAt: addDays(today, -20).toISOString(),
+    },
+  ]
+}
+
+// "9 years", "1 year", "5 months", "10 weeks"
+export function petAge(pet: Pick<PetProfile, 'birthDate'>, today = new Date()): string {
+  const birth = parseIsoDate(pet.birthDate)
+  let months = (today.getFullYear() - birth.getFullYear()) * 12 + (today.getMonth() - birth.getMonth())
+  if (today.getDate() < birth.getDate()) months -= 1
+  if (months < 3) return plural(Math.max(0, Math.floor(daysBetween(birth, today) / 7)), 'week')
+  if (months < 12) return plural(months, 'month')
+  return plural(Math.floor(months / 12), 'year')
+}
+
+export function petInitials(pet: Pick<PetProfile, 'name'>): string {
+  return pet.name.trim().split(/\s+/).map((word) => word[0] ?? '').join('').slice(0, 2).toUpperCase() || '?'
+}
+
+// ─── Reminders ────────────────────────────────────────────────────────────────
+
+export type ReminderType = 'vaccination' | 'flea-tick' | 'worming' | 'medication' | 'check-up' | 'other'
+
+export type ReminderRepeat = 'none' | 'monthly' | 'every-3-months' | 'yearly'
+
+export type Reminder = {
+  id: string
+  petId: string
+  type: ReminderType
+  title: string
+  dueDate: string
+  repeat: ReminderRepeat
+  done?: boolean
+}
+
+export const reminderTypes: { id: ReminderType; label: string; defaultTitle: string }[] = [
+  { id: 'vaccination', label: 'Vaccination', defaultTitle: 'Vaccination' },
+  { id: 'flea-tick', label: 'Flea & tick', defaultTitle: 'Flea & tick treatment' },
+  { id: 'worming', label: 'Worming', defaultTitle: 'Worming treatment' },
+  { id: 'medication', label: 'Medication', defaultTitle: 'Medication' },
+  { id: 'check-up', label: 'Check-up', defaultTitle: 'Vet check-up' },
+  { id: 'other', label: 'Other', defaultTitle: '' },
+]
+
+export const repeatOptions: { id: ReminderRepeat; label: string }[] = [
+  { id: 'none', label: "Doesn't repeat" },
+  { id: 'monthly', label: 'Monthly' },
+  { id: 'every-3-months', label: 'Every 3 months' },
+  { id: 'yearly', label: 'Yearly' },
+]
+
+export function reminderTypeLabel(type: ReminderType): string {
+  return reminderTypes.find((t) => t.id === type)?.label ?? 'Other'
+}
+
+export function repeatLabel(repeat: ReminderRepeat): string {
+  return repeatOptions.find((r) => r.id === repeat)?.label ?? ''
+}
+
+function seedReminders(today = new Date()): Reminder[] {
+  return [
+    { id: 'r-milo-worming', petId: 'milo', type: 'worming', title: 'Worming treatment', dueDate: toIsoDate(addDays(today, -1)), repeat: 'every-3-months' },
+    { id: 'r-bella-flea', petId: 'bella', type: 'flea-tick', title: 'Flea & tick treatment', dueDate: toIsoDate(addDays(today, 2)), repeat: 'monthly' },
+    { id: 'r-bella-booster', petId: 'bella', type: 'vaccination', title: 'Annual booster', dueDate: toIsoDate(addDays(today, 21)), repeat: 'yearly' },
+    { id: 'r-milo-checkup', petId: 'milo', type: 'check-up', title: 'Annual check-up & vaccinations', dueDate: toIsoDate(addDays(today, 10)), repeat: 'yearly' },
+  ]
+}
+
+export function sortByDue(reminders: Reminder[]): Reminder[] {
+  return [...reminders].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+}
+
+export function isOverdue(reminder: Reminder, today = new Date()): boolean {
+  return !reminder.done && daysUntil(reminder.dueDate, today) < 0
+}
+
+function spanLabel(days: number): string {
+  if (days < 14) return plural(days, 'day')
+  if (days < 60) return plural(Math.round(days / 7), 'week')
+  return plural(Math.round(days / 30.4), 'month')
+}
+
+// "Overdue by 1 day", "Due today", "Due tomorrow", "Due in 2 days", "Due in 3 weeks"
+export function dueLabel(reminder: Reminder, today = new Date()): string {
+  const days = daysUntil(reminder.dueDate, today)
+  if (days < 0) return `Overdue by ${spanLabel(-days)}`
+  if (days === 0) return 'Due today'
+  if (days === 1) return 'Due tomorrow'
+  return `Due in ${spanLabel(days)}`
+}
+
+// The next due date when a repeating reminder is marked done. It counts from the due date
+// when done on time or early (keeps the schedule), and from today when done late.
+export function nextDueDate(reminder: Reminder, today = new Date()): string {
+  const due = parseIsoDate(reminder.dueDate)
+  const base = due.getTime() < startOfDay(today).getTime() ? startOfDay(today) : due
+  const months: Record<ReminderRepeat, number> = { none: 0, monthly: 1, 'every-3-months': 3, yearly: 12 }
+  return toIsoDate(addMonths(base, months[reminder.repeat]))
+}
+
+// ─── Past consultations ───────────────────────────────────────────────────────
+
+export type PastConsultation = {
+  id: string
+  petIds: string[]
+  title: string
+  date: string
+  expertName: string
+  tierId: ExpertTierId
+  format: 'chat' | 'call'
+  summary: string
+  nextSteps: string[]
+}
+
+// Seeded from sourced content in a later step
+export const pastConsultations: PastConsultation[] = []
+
+// ─── Storage ──────────────────────────────────────────────────────────────────
+
+const STORAGE_KEYS = {
+  pets: 'specialist.client.pets',
+  activePet: 'specialist.client.activePet',
+  reminders: 'specialist.client.reminders',
+  tab: 'specialist.client.tab',
+} as const
+
+// Seeds the key when it's absent; falls back to the seed (without overwriting) when it's malformed.
+function loadList<T>(key: string, seed: () => T[], isValid: (item: unknown) => item is T): T[] {
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw === null) {
+      const seeded = seed()
+      localStorage.setItem(key, JSON.stringify(seeded))
+      return seeded
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed)) return parsed.filter(isValid)
+  } catch {
+    // fall through to the seed
+  }
+  return seed()
+}
+
+function isPet(item: unknown): item is PetProfile {
+  const pet = item as PetProfile
+  return Boolean(pet) && typeof pet.id === 'string' && typeof pet.name === 'string' && typeof pet.birthDate === 'string'
+    && Array.isArray(pet.conditions) && Array.isArray(pet.medications) && Array.isArray(pet.vaccinations)
+}
+
+function isReminder(item: unknown): item is Reminder {
+  const reminder = item as Reminder
+  return Boolean(reminder) && typeof reminder.id === 'string' && typeof reminder.petId === 'string'
+    && typeof reminder.title === 'string' && typeof reminder.dueDate === 'string'
+}
+
+export function loadPets(): PetProfile[] {
+  return loadList(STORAGE_KEYS.pets, seedPets, isPet)
+}
+
+export function savePets(pets: PetProfile[]) {
+  localStorage.setItem(STORAGE_KEYS.pets, JSON.stringify(pets))
+}
+
+export function loadReminders(): Reminder[] {
+  return loadList(STORAGE_KEYS.reminders, seedReminders, isReminder)
+}
+
+export function saveReminders(reminders: Reminder[]) {
+  localStorage.setItem(STORAGE_KEYS.reminders, JSON.stringify(reminders))
+}
+
+// 'all' or a pet id
+export type ActivePet = 'all' | string
+
+export function loadActivePet(): ActivePet {
+  return localStorage.getItem(STORAGE_KEYS.activePet) || 'all'
+}
+
+export function saveActivePet(activePet: ActivePet) {
+  localStorage.setItem(STORAGE_KEYS.activePet, activePet)
+}
+
+export function loadTab<T extends string>(allowed: readonly T[], fallback: T): T {
+  const saved = localStorage.getItem(STORAGE_KEYS.tab) as T | null
+  return saved && allowed.includes(saved) ? saved : fallback
+}
+
+export function saveTab(tab: string) {
+  localStorage.setItem(STORAGE_KEYS.tab, tab)
+}
