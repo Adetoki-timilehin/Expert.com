@@ -99,6 +99,10 @@ type ClientDemoProps = {
   activePet?: ActivePet
   // Called once when a chat or call completes. The caller owns household state and saves both.
   onConsultationSaved?: (consultation: PastConsultation, followUps: Omit<Reminder, 'id'>[]) => void
+  // Replaces the flow's own History screen (the app's Consultations tab)
+  onShowConsultations?: () => void
+  // Reopen an ongoing consultation at this screen instead of the saved one
+  resumeScreen?: 'chat' | 'call-upcoming'
 }
 
 export default function ClientDemo({
@@ -107,8 +111,10 @@ export default function ClientDemo({
   pets = [],
   activePet = 'all',
   onConsultationSaved,
+  onShowConsultations,
+  resumeScreen,
 }: ClientDemoProps = {}) {
-  const [screen, setScreen] = useState<Screen>(() => (fresh ? 'landing' : getInitialClientScreen()))
+  const [screen, setScreen] = useState<Screen>(() => (fresh ? 'landing' : resumeScreen ?? getInitialClientScreen()))
   // Profile pets the consultation is about; empty means "another pet" (species only)
   const [petIds, setPetIds] = useState<string[]>(() => readJson<string[]>('specialist.client.consultPets', []))
   // On a fresh start the landing ignores the last request and preselects the active pet
@@ -135,8 +141,9 @@ export default function ClientDemo({
     () => localStorage.getItem('specialist.client.consultationComplete') === 'true'
       || localStorage.getItem('specialist.consultation.status') === 'completed'
   )
+  // A resumed chat goes back to the consultations list, not to the payment step
   const [chatReturnScreen, setChatReturnScreen] = useState<'match' | 'history'>(
-    () => localStorage.getItem('specialist.client.chatReturn') === 'history' ? 'history' : 'match'
+    () => resumeScreen === 'chat' || localStorage.getItem('specialist.client.chatReturn') === 'history' ? 'history' : 'match'
   )
   const [callSlots, setCallSlots] = useState<CallSlot[]>(() => {
     try {
@@ -209,9 +216,21 @@ export default function ClientDemo({
     localStorage.setItem('specialist.client.callSlots', JSON.stringify(callSlots))
   }, [callSlots])
 
+  // Embedded in the app, History is the Consultations tab
+  function showHistory() {
+    if (onShowConsultations) onShowConsultations()
+    else setScreen('history')
+  }
+
+  // An old saved 'history' screen (or any path that lands there) hands over to the app
+  useEffect(() => {
+    if (screen === 'history' && onShowConsultations) onShowConsultations()
+  }, [screen, onShowConsultations])
+
   function goBack() {
     if (screen === 'chat') {
-      setScreen(chatReturnScreen)
+      if (chatReturnScreen === 'history') showHistory()
+      else setScreen(chatReturnScreen)
       return
     }
     const previousScreen: Record<Screen, Screen | null> = {
@@ -230,7 +249,9 @@ export default function ClientDemo({
       'call-complete': 'history',
     }
     const previous = previousScreen[screen]
-    if (previous) {
+    if (previous === 'history') {
+      showHistory()
+    } else if (previous) {
       setScreen(previous)
     } else if (screen === 'landing' && onExit) {
       onExit()
@@ -262,6 +283,7 @@ export default function ClientDemo({
       },
       followUps,
     )
+    localStorage.removeItem('specialist.client.chatStarted')
     setFollowUpNotes(
       onConsultationSaved
         ? followUps.map((f) => ({ petName: pets.find((p) => p.id === f.petId)?.name ?? '', title: f.title, dueDate: f.dueDate }))
@@ -280,9 +302,13 @@ export default function ClientDemo({
             initialPetIds={landingFresh ? defaultPetIds : petIds.filter((id) => pets.some((p) => p.id === id))}
             initialSpecies={landingFresh ? null : speciesId}
             initialTopics={landingFresh ? [] : topicIds}
-            onHistory={() => setScreen('history')}
+            onHistory={showHistory}
             onNext={(nextSpecies, nextTopics, nextPetIds) => {
               setLandingFresh(false)
+              // One consultation at a time: a new request replaces any ongoing one
+              setCallSlots([])
+              setFollowUpNotes([])
+              localStorage.removeItem('specialist.client.chatStarted')
               setPetIds(nextPetIds)
               setSpeciesId(nextSpecies)
               setTopicIds(nextTopics)
@@ -346,6 +372,7 @@ export default function ClientDemo({
               setScreen('matching')
             }}
             onStartChat={() => {
+              localStorage.setItem('specialist.client.chatStarted', 'true')
               setChatReturnScreen('match')
               setScreen('chat')
             }}
@@ -423,7 +450,7 @@ export default function ClientDemo({
           <CallCompleteScreen
             consult={consult}
             followUpNotes={followUpNotes}
-            onHistory={() => setScreen('history')}
+            onHistory={showHistory}
             onHome={goHome}
           />
         )}
@@ -432,7 +459,7 @@ export default function ClientDemo({
             consult={consult}
             followUpNotes={followUpNotes}
             tierId={selectedTierId}
-            onHistory={() => setScreen('history')}
+            onHistory={showHistory}
             onHome={() => setScreen('landing')}
           />
         )}

@@ -280,7 +280,7 @@ export type PastConsultation = {
   summary: string
   nextSteps: string[]
   // Pages the written outcome is based on (seeded consultations only)
-  sources?: string[]
+  sources?: { label: string; url: string }[]
 }
 
 // Sourced, scripted content (checked 27 Nov 2026). Wording is kept as written; don't paraphrase it.
@@ -302,9 +302,9 @@ function seedPastConsultations(today = new Date()): PastConsultation[] {
         "Clean accidents with a biological or enzyme cleaner, and don't tell him off",
       ],
       sources: [
-        'https://www.rspca.org.uk/adviceandwelfare/pets/cats/environment/litter',
-        'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/symptoms/urine-problems-in-cats',
-        'https://cats.org.uk/help-and-advice/health/urinary-problems',
+        { label: 'RSPCA: Litter trays', url: 'https://www.rspca.org.uk/adviceandwelfare/pets/cats/environment/litter' },
+        { label: 'PDSA: Urine problems in cats', url: 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/symptoms/urine-problems-in-cats' },
+        { label: 'Cats Protection: Urinary problems', url: 'https://cats.org.uk/help-and-advice/health/urinary-problems' },
       ],
     },
     {
@@ -323,8 +323,8 @@ function seedPastConsultations(today = new Date()): PastConsultation[] {
         'Keep to regular short walks each day, unless your vet advises otherwise',
       ],
       sources: [
-        'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/obesity-in-dogs',
-        'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/arthritis-in-dogs',
+        { label: 'PDSA: Obesity in dogs', url: 'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/obesity-in-dogs' },
+        { label: 'PDSA: Arthritis in dogs', url: 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/arthritis-in-dogs' },
       ],
     },
   ]

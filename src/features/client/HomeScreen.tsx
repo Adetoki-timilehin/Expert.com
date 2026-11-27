@@ -1,7 +1,9 @@
 import { lowestPrice } from '../../data/pets'
 import { owner, petAge, sortByDue, type ActivePet, type PetProfile, type Reminder } from '../../data/household'
 import { ArrowIcon, ChevronRight, SectionLabel } from './ClientAtoms'
+import OngoingCard from './OngoingCard'
 import PetAvatar from './PetAvatar'
+import type { OngoingConsultation } from './ongoingConsultation'
 import PetSwitcher from './PetSwitcher'
 import ReminderRow from './ReminderRow'
 
@@ -11,6 +13,8 @@ export default function HomeScreen({
   pets,
   activePet,
   reminders,
+  ongoing,
+  onOpenOngoing,
   onSelectPet,
   onAddPet,
   onViewPet,
@@ -23,6 +27,8 @@ export default function HomeScreen({
   // Already resolved by the caller: a pet id when only one pet exists
   activePet: ActivePet
   reminders: Reminder[]
+  ongoing: OngoingConsultation | null
+  onOpenOngoing: () => void
   onSelectPet: (active: ActivePet) => void
   onAddPet: () => void
   onViewPet: (petId: string) => void
@@ -62,6 +68,14 @@ export default function HomeScreen({
     </div>
   )
 
+  // Shown whichever pet is selected: there's only one at a time and it shouldn't get lost
+  const ongoingCard = ongoing && (
+    <section className="mb-6" aria-label="Ongoing">
+      <SectionLabel className="mb-2">Ongoing</SectionLabel>
+      <OngoingCard ongoing={ongoing} pets={pets} onOpen={onOpenOngoing} />
+    </section>
+  )
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
       <div className="pt-2 pb-5">
@@ -88,12 +102,14 @@ export default function HomeScreen({
               <span className="block text-[12px] font-semibold mt-2 text-[var(--color-accent-text)]">View profile ›</span>
             </span>
           </button>
+          {ongoingCard}
           <DueSoon reminders={dueSoon} petById={petById} showAvatars={false} onDone={onDone} onSeeAll={onSeeAll} />
           {askCard}
         </>
       ) : (
         <>
           {askCard}
+          {ongoingCard}
           <DueSoon reminders={dueSoon} petById={petById} showAvatars onDone={onDone} onSeeAll={onSeeAll} />
         </>
       )}

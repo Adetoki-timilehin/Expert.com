@@ -20,9 +20,12 @@ import {
   type Reminder,
 } from '../../data/household'
 import ClientDemo from './ClientDemo'
-import { EmergencyCard } from './ClientAtoms'
+import { AccentBtn, EmergencyCard } from './ClientAtoms'
 import AccountScreen from './AccountScreen'
+import ConsultationDetailScreen from './ConsultationDetailScreen'
+import ConsultationsScreen from './ConsultationsScreen'
 import HomeScreen from './HomeScreen'
+import { readOngoingConsultation } from './ongoingConsultation'
 import { avatarToneCount } from './PetAvatar'
 import PetFormScreen, { type PetFormValues } from './PetFormScreen'
 import PetProfileScreen from './PetProfileScreen'
@@ -34,9 +37,10 @@ import RemindersScreen from './RemindersScreen'
 
 export type ClientTab = 'home' | 'community' | 'consultations' | 'account'
 
-// Only tabs that are built are listed. Community and Consultations are added in later steps.
+// Only tabs that are built are listed. Community is added in a later step, between Home and Consultations.
 const TABS: { id: ClientTab; label: string }[] = [
   { id: 'home', label: 'Home' },
+  { id: 'consultations', label: 'Consultations' },
   { id: 'account', label: 'Account' },
 ]
 
@@ -47,9 +51,10 @@ type View =
   | { kind: 'reminders' }
   | { kind: 'reminder-form' }
   | { kind: 'emergency' }
+  | { kind: 'consultation'; id: string }
 
 // Views that keep the tab bar visible; forms and the emergency card take the whole screen
-const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders']
+const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders', 'consultation']
 
 const FLOW_OPEN_KEY = 'specialist.client.flowOpen'
 
@@ -64,6 +69,9 @@ export default function ClientApp() {
   // Open on load means the user was mid-flow when they left, so the flow restores its screen
   const [flowOpen, setFlowOpen] = useState(() => localStorage.getItem(FLOW_OPEN_KEY) === 'true')
   const [flowFresh, setFlowFresh] = useState(false)
+  const [flowResume, setFlowResume] = useState<'chat' | 'call-upcoming' | undefined>(undefined)
+  // "Ask an expert" while one is ongoing asks first (one consultation at a time in the demo)
+  const [confirmNew, setConfirmNew] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => saveTab(tab), [tab])
@@ -83,6 +91,9 @@ export default function ClientApp() {
   const resolvedActivePet: ActivePet =
     pets.length === 1 ? pets[0].id : pets.some((p) => p.id === activePet) ? activePet : 'all'
 
+  // Read from the flow's saved state; recomputed whenever the app renders with the flow closed
+  const ongoing = flowOpen ? null : readOngoingConsultation()
+
   const view = stack[stack.length - 1] ?? null
   const showTabs = !view || VIEWS_WITH_TABS.includes(view.kind)
 
@@ -100,14 +111,31 @@ export default function ClientApp() {
   }
 
   function openFlow() {
+    setConfirmNew(false)
     setFlowFresh(true)
+    setFlowResume(undefined)
     setFlowOpen(true)
   }
 
-  function exitFlow() {
+  function askExpert() {
+    if (ongoing) setConfirmNew(true)
+    else openFlow()
+  }
+
+  function resumeFlow() {
+    if (!ongoing) return
+    setConfirmNew(false)
+    setFlowFresh(false)
+    setFlowResume(ongoing.kind === 'call' ? 'call-upcoming' : 'chat')
+    setFlowOpen(true)
+  }
+
+  function closeFlow(toTab: ClientTab) {
     setFlowOpen(false)
+    setFlowFresh(false)
+    setFlowResume(undefined)
     setStack([])
-    setTab('home')
+    setTab(toTab)
   }
 
   function saveConsultation(consultation: PastConsultation, followUps: Omit<Reminder, 'id'>[]) {
@@ -153,9 +181,11 @@ export default function ClientApp() {
     return (
       <ClientDemo
         fresh={flowFresh}
+        resumeScreen={flowResume}
         pets={pets}
         activePet={resolvedActivePet}
-        onExit={exitFlow}
+        onExit={() => closeFlow('home')}
+        onShowConsultations={() => closeFlow('consultations')}
         onConsultationSaved={saveConsultation}
       />
     )
@@ -188,6 +218,22 @@ export default function ClientApp() {
         onSave={addReminder}
       />
     )
+  } else if (view?.kind === 'consultation') {
+    const consultation = consultations.find((c) => c.id === view.id)
+    content = consultation ? <ConsultationDetailScreen consultation={consultation} pets={pets} /> : null
+  } else if (tab === 'consultations') {
+    content = (
+      <ConsultationsScreen
+        pets={pets}
+        activePet={resolvedActivePet}
+        consultations={consultations}
+        ongoing={ongoing}
+        onOpenOngoing={resumeFlow}
+        onOpenPast={(id) => push({ kind: 'consultation', id })}
+        onShowAll={() => setActivePet('all')}
+        onAskExpert={askExpert}
+      />
+    )
   } else if (tab === 'account') {
     content = (
       <AccountScreen
@@ -203,10 +249,12 @@ export default function ClientApp() {
         pets={pets}
         activePet={resolvedActivePet}
         reminders={reminders}
+        ongoing={ongoing}
+        onOpenOngoing={resumeFlow}
         onSelectPet={setActivePet}
         onAddPet={() => push({ kind: 'pet-form' })}
         onViewPet={(petId) => push({ kind: 'pet', petId })}
-        onAskExpert={openFlow}
+        onAskExpert={askExpert}
         onEmergency={() => push({ kind: 'emergency' })}
         onDone={completeReminder}
         onSeeAll={() => push({ kind: 'reminders' })}
@@ -228,6 +276,28 @@ export default function ClientApp() {
           </div>
         )}
         {showTabs && <ClientTabs current={tab} onSelect={goToTab} />}
+        {confirmNew && ongoing && (
+          <div className="absolute inset-0 z-30 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Start a new consultation?">
+            <button type="button" aria-label="Close" onClick={() => setConfirmNew(false)} className="absolute inset-0 bg-black/40" />
+            <div className="relative rounded-t-3xl px-6 pt-3 pb-8 animate-fade-in bg-[var(--color-ground-base)]">
+              <div className="w-10 h-1 rounded-full mx-auto mb-5 bg-[var(--color-slate-700)]" />
+              <p className="text-[15px] leading-snug font-semibold mb-2 text-[var(--color-slate-100)]">
+                You have an ongoing consultation with {ongoing.expertName}.
+              </p>
+              <p className="text-[13px] leading-relaxed mb-6 text-[var(--color-slate-400)]">
+                In this demo you can only have one at a time. Start a new one?
+              </p>
+              <AccentBtn onClick={resumeFlow} className="mb-3">Go to current</AccentBtn>
+              <button
+                type="button"
+                onClick={openFlow}
+                className="w-full min-h-12 rounded-2xl border text-[13px] font-semibold border-[var(--color-slate-700)] bg-[var(--color-slate-900)] text-[var(--color-slate-200)]"
+              >
+                Start new
+              </button>
+            </div>
+          </div>
+        )}
       </main>
     </AppShell>
   )

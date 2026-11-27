@@ -1,0 +1,101 @@
+import { tiers } from '../../data/tiers'
+import { formatShortDate, type ActivePet, type PastConsultation, type PetProfile } from '../../data/household'
+import { ChevronRight, SectionLabel } from './ClientAtoms'
+import OngoingCard from './OngoingCard'
+import PetAvatar from './PetAvatar'
+import type { OngoingConsultation } from './ongoingConsultation'
+
+export default function ConsultationsScreen({
+  pets,
+  activePet,
+  consultations,
+  ongoing,
+  onOpenOngoing,
+  onOpenPast,
+  onShowAll,
+  onAskExpert,
+}: {
+  pets: PetProfile[]
+  // Already resolved by the caller: a pet id when only one pet exists
+  activePet: ActivePet
+  consultations: PastConsultation[]
+  ongoing: OngoingConsultation | null
+  onOpenOngoing: () => void
+  onOpenPast: (id: string) => void
+  onShowAll: () => void
+  onAskExpert: () => void
+}) {
+  const pet = activePet === 'all' ? null : pets.find((p) => p.id === activePet) ?? null
+  const past = consultations.filter((c) => !pet || c.petIds.includes(pet.id))
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
+      <div className="pt-2 pb-5">
+        <h1 className="font-display text-[30px] text-[var(--color-slate-100)]">Consultations</h1>
+        {/* The pet filter is shared with Home; only offer to clear it when there's a choice */}
+        {pet && pets.length > 1 && (
+          <p className="text-[12px] text-[var(--color-slate-400)]">
+            Showing {pet.name} ·{' '}
+            <button type="button" onClick={onShowAll} className="min-h-10 font-semibold text-[var(--color-accent-text)]">
+              Show all
+            </button>
+          </p>
+        )}
+      </div>
+
+      {/* One at a time in the demo, so it always shows, whichever pet is selected */}
+      {ongoing && (
+        <section className="mb-5" aria-label="Ongoing">
+          <SectionLabel className="mb-2">Ongoing</SectionLabel>
+          <OngoingCard ongoing={ongoing} pets={pets} onOpen={onOpenOngoing} />
+        </section>
+      )}
+
+      <section aria-label="Past">
+        <SectionLabel className="mb-2">Past</SectionLabel>
+        {past.length === 0 ? (
+          <div className="rounded-3xl p-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
+            <p className="text-[12px] text-[var(--color-slate-400)] mb-3">
+              {pet ? `No past consultations for ${pet.name} yet.` : 'No past consultations yet.'}
+            </p>
+            <button type="button" onClick={onAskExpert} className="min-h-10 text-[12px] font-semibold text-[var(--color-accent-text)]">
+              Ask an expert ›
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-3xl px-4 border divide-y bg-[var(--color-slate-900)] border-[var(--color-slate-700)] divide-[var(--color-slate-800)]">
+            {past.map((consultation) => {
+              const about = pets.filter((p) => consultation.petIds.includes(p.id))
+              return (
+                <button
+                  key={consultation.id}
+                  type="button"
+                  onClick={() => onOpenPast(consultation.id)}
+                  className="w-full py-3 flex items-center gap-3 text-left"
+                >
+                  {about.length > 0 && (
+                    <span className="flex -space-x-2 flex-shrink-0">
+                      {about.map((p) => (
+                        <PetAvatar key={p.id} pet={p} size="sm" className="ring-2 ring-[var(--color-slate-900)]" />
+                      ))}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold leading-snug text-[var(--color-slate-100)]">{consultation.title}</span>
+                    <span className="block text-[11px] mt-0.5 truncate text-[var(--color-slate-400)]">
+                      {consultation.expertName} · {tiers[consultation.tierId]?.name}
+                    </span>
+                    <span className="block text-[11px] text-[var(--color-slate-400)]">
+                      {formatShortDate(consultation.date)} · {consultation.format === 'call' ? 'Call' : 'Chat'}
+                    </span>
+                  </span>
+                  <ChevronRight />
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
