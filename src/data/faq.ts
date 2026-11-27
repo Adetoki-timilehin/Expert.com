@@ -83,6 +83,16 @@ export const faqItems: FaqItem[] = [
   },
   {
     category: 'Experts',
+    question: 'How do clients book calls with me?',
+    answer: 'Clients book 30-minute calls within the weekly hours you set in Profile, under Availability for calls. Changing your hours does not affect calls that are already booked. Calls cannot be moved to another time once booked.',
+  },
+  {
+    category: 'Experts',
+    question: 'What happens if a client cancels a call?',
+    answer: 'If the client cancels 24 hours or more before the call, they get a full refund and no payout is due to you. If they cancel with less than 24 hours’ notice, they are not refunded, so you are still paid for the call. Either way you are told in Notifications.',
+  },
+  {
+    category: 'Experts',
     question: 'When are Experts paid?',
     answer: 'The proposed pilot model creates a pending payout after consultation completion, followed by a scheduled payout to the Expert’s verified account. Holds may apply while a dispute or safety review is open.',
   },

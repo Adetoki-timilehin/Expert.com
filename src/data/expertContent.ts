@@ -78,7 +78,7 @@ export const PET_CARDS: Record<string, PetCard> = {
     vetPractice: 'Ashcombe Road Veterinary Clinic',
     profileUpdatedAgo: '3 weeks ago',
   },
-  // Seeded calls: profile basics only, nothing clinical
+  // Seeded call: profile basics only, nothing clinical
   'call-1': {
     name: 'Bonnie',
     species: 'dog',
@@ -91,19 +91,6 @@ export const PET_CARDS: Record<string, PetCard> = {
     medications: [],
     vetPractice: 'Fernhill Vets',
     profileUpdatedAgo: '2 months ago',
-  },
-  'call-2': {
-    name: 'Smudge',
-    species: 'cat',
-    breed: 'Domestic shorthair (grey)',
-    sex: 'female',
-    age: '16 years',
-    weightKg: 4.1,
-    neutered: true,
-    conditions: [],
-    medications: [],
-    vetPractice: 'Northgate Animal Clinic',
-    profileUpdatedAgo: '6 weeks ago',
   },
 }
 

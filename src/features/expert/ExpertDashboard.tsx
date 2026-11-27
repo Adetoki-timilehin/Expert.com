@@ -23,6 +23,7 @@ type ExpertScreen =
   | 'chats'
   | 'calls'
   | 'profile'
+  | 'availability'
   | 'notifications'
   | 'open-requests'
   | 'community'
@@ -31,7 +32,16 @@ type ExpertScreen =
   | 'call-active'
 
 // The slot the client picked when booking a call
-type CallSlot = { clientName: string; topic: string; day: string; time: string; duration: string; startsInHours: number }
+type CallSlot = {
+  clientName: string
+  topic: string
+  day: string
+  time: string
+  duration: string
+  // Days after the demo's today (1 = tomorrow), and the start in minutes after midnight
+  dayOffset: number
+  startMinutes: number
+}
 
 type DummyRequest = {
   id: string
@@ -56,8 +66,10 @@ type DummyCall = {
   time: string
   duration: string
   payout: number
-  // For ordering the list; hours from now
-  startsInHours: number
+  // Days after the demo's today (1 = tomorrow), and the start in minutes after midnight;
+  // used to group, order and count free slots
+  dayOffset: number
+  startMinutes: number
   // Set for calls booked from a request with a case brief
   requestId?: string
   // Set for calls accepted from a request in this session
@@ -156,7 +168,8 @@ const INITIAL_REQUESTS: DummyRequest[] = [
       day: 'Friday',
       time: '10:00 AM',
       duration: '30 min',
-      startsInHours: 144,
+      dayOffset: 4,
+      startMinutes: 10 * 60,
     },
   },
 ]
@@ -206,6 +219,15 @@ const ACTIVITY: Activity[] = [
     hideWhenCompleted: 'call-1',
   },
   {
+    id: 'n-cancel-call-2',
+    group: 'Earlier',
+    icon: 'call',
+    title: "Daniel K. cancelled Thursday's call",
+    detail: "More than 24 hours' notice, so the client was refunded and no payout is due.",
+    when: 'Yesterday',
+    target: { kind: 'calls' },
+  },
+  {
     id: 'n-helpful-seeded',
     group: 'Earlier',
     icon: 'helpful',
@@ -236,20 +258,10 @@ const DUMMY_CALLS: DummyCall[] = [
     time: '2:30 PM',
     duration: '30 min',
     payout: SENIOR_CALL_PAYOUT,
-    startsInHours: 28,
+    dayOffset: 1,
+    startMinutes: 14 * 60 + 30,
   },
-  {
-    id: 'call-2',
-    clientInitial: 'D',
-    clientName: 'Daniel K.',
-    tag: 'Cat · Older pet',
-    topic: 'Care plan for an older cat',
-    day: 'Thursday',
-    time: '11:00 AM',
-    duration: '30 min',
-    payout: SENIOR_CALL_PAYOUT,
-    startsInHours: 120,
-  },
+  // Daniel K.'s Thursday call was cancelled with more than 24 hours' notice (see Notifications)
 ]
 
 const HISTORY_ITEMS: HistoryItem[] = [
@@ -2071,12 +2083,91 @@ function ConsultationCompleteScreen({
 
 // ─── CallsScreen ──────────────────────────────────────────────────────────────
 
+function CallCard({
+  call,
+  onJoin,
+  onOpenBrief,
+}: {
+  call: DummyCall
+  onJoin: (id: string) => void
+  onOpenBrief: (requestId: string) => void
+}) {
+  return (
+    <div
+      className="rounded-3xl p-5 border"
+      style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+    >
+      <div className="flex items-start gap-3 mb-4">
+        <div
+          className="w-10 h-10 rounded-full flex items-center justify-center text-[14px] font-bold flex-shrink-0"
+          style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+        >
+          {call.clientInitial}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{call.clientName}</p>
+          <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{call.topic}</p>
+        </div>
+        <TagBadge label={call.tag} />
+      </div>
+
+      {call.justAccepted && (
+        <p className="text-[10px] font-semibold uppercase tracking-wide mb-3" style={{ color: 'var(--color-accent-text)' }}>Just accepted</p>
+      )}
+
+      {PET_CARDS[call.id] && (
+        <div className="mb-3 space-y-2">
+          <PetCardView pet={PET_CARDS[call.id]} />
+          {call.requestId && (
+            <button
+              type="button"
+              onClick={() => onOpenBrief(call.requestId!)}
+              className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
+              style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
+            >
+              Read the case brief
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="space-y-2 mb-4">
+        <Row label="When" value={`${call.day} at ${call.time}`} />
+        <Row label="Duration" value={call.duration} />
+        <Row label="Your payout" value={`£${call.payout.toFixed(2)}`} />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onJoin(call.id)}
+        className="w-full min-h-10 rounded-2xl text-[12px] font-semibold"
+        style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
+      >
+        Available {call.day} at {call.time}
+      </button>
+      <button
+        type="button"
+        onClick={() => onJoin(call.id)}
+        className="w-full mt-2 text-[10px] font-semibold"
+        style={{ color: 'var(--color-accent-text)' }}
+      >
+        Demo — join now
+      </button>
+    </div>
+  )
+}
+
+// The next seven days, from tomorrow; a call never falls on the demo's today
+const UPCOMING_DAY_OFFSETS = [1, 2, 3, 4, 5, 6, 7]
+
 function CallsScreen({
   calls,
+  hours,
   onJoin,
   onOpenBrief,
 }: {
   calls: DummyCall[]
+  hours: WeeklyHours
   onJoin: (id: string) => void
   onOpenBrief: (requestId: string) => void
 }) {
@@ -2084,80 +2175,40 @@ function CallsScreen({
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
       <div className="pt-2 pb-5">
         <h1 className="font-display text-[28px]" style={{ color: 'var(--color-slate-100)' }}>Calls</h1>
-        <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>Upcoming calls, at the times clients picked.</p>
+        <p className="text-[11px] mt-1" style={{ color: 'var(--color-slate-400)' }}>Upcoming calls, and the 30-minute slots still free in your hours.</p>
       </div>
 
       {calls.length === 0 && (
         <p className="text-[11px] leading-relaxed rounded-2xl p-4 mb-6" style={{ background: 'var(--color-slate-800)', color: 'var(--color-slate-400)' }}>
-          No upcoming calls. Call requests you accept appear here.
+          No upcoming calls. Calls clients book, and call requests you accept, appear here.
         </p>
       )}
 
-      <div className="space-y-3 mb-6">
-        {calls.map((call) => (
-          <div
-            key={call.id}
-            className="rounded-3xl p-5 border"
-            style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
-          >
-            <div className="flex items-start gap-3 mb-4">
-              <div
-                className="w-10 h-10 rounded-full flex items-center justify-center text-[14px] font-bold flex-shrink-0"
-                style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
-              >
-                {call.clientInitial}
+      <div className="space-y-6 mb-6">
+        {UPCOMING_DAY_OFFSETS.map((offset) => {
+          const dayCalls = calls.filter((c) => c.dayOffset === offset)
+          const free = freeSlots(hours[weekdayIndex(offset)], dayCalls)
+          return (
+            <section key={offset} aria-labelledby={`calls-day-${offset}`}>
+              <div className="flex items-baseline justify-between gap-3 mb-2">
+                <h2 id={`calls-day-${offset}`} className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>
+                  {offset === 1 ? 'Tomorrow' : WEEKDAYS[weekdayIndex(offset)]}
+                  {offset === 1 && <span className="font-normal" style={{ color: 'var(--color-slate-400)' }}> · {WEEKDAYS[weekdayIndex(offset)]}</span>}
+                </h2>
+                <span className="text-[11px] flex-shrink-0" style={{ color: free ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}>
+                  {free === null ? 'Not available' : `${free} ${free === 1 ? 'slot' : 'slots'} free`}
+                </span>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{call.clientName}</p>
-                <p className="text-[11px]" style={{ color: 'var(--color-slate-400)' }}>{call.topic}</p>
-              </div>
-              <TagBadge label={call.tag} />
-            </div>
-
-            {call.justAccepted && (
-              <p className="text-[10px] font-semibold uppercase tracking-wide mb-3" style={{ color: 'var(--color-accent-text)' }}>Just accepted</p>
-            )}
-
-            {PET_CARDS[call.id] && (
-              <div className="mb-3 space-y-2">
-                <PetCardView pet={PET_CARDS[call.id]} />
-                {call.requestId && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenBrief(call.requestId!)}
-                    className="w-full min-h-10 rounded-xl border text-[11px] font-semibold"
-                    style={{ borderColor: 'var(--color-accent-border)', color: 'var(--color-accent-text)' }}
-                  >
-                    Read the case brief
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className="space-y-2 mb-4">
-              <Row label="When" value={`${call.day} at ${call.time}`} />
-              <Row label="Duration" value={call.duration} />
-              <Row label="Your payout" value={`£${call.payout.toFixed(2)}`} />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onJoin(call.id)}
-              className="w-full min-h-10 rounded-2xl text-[12px] font-semibold"
-              style={{ background: 'var(--color-slate-700)', color: 'var(--color-slate-200)' }}
-            >
-              Available {call.day} at {call.time}
-            </button>
-            <button
-              type="button"
-              onClick={() => onJoin(call.id)}
-              className="w-full mt-2 text-[10px] font-semibold"
-              style={{ color: 'var(--color-accent-text)' }}
-            >
-              Demo — join now
-            </button>
-          </div>
-        ))}
+              {dayCalls.length > 0 && (
+                <div className="space-y-3">
+                  {dayCalls.map((call) => (
+                    <CallCard key={call.id} call={call} onJoin={onJoin} onOpenBrief={onOpenBrief} />
+                  ))}
+                </div>
+              )}
+            </section>
+          )
+        })}
       </div>
 
       <div className="rounded-2xl p-4" style={{ background: 'var(--color-slate-800)' }}>
@@ -2166,6 +2217,151 @@ function CallsScreen({
           Join from a quiet location with a stable internet connection. Calls begin automatically when both parties join.
         </p>
       </div>
+    </div>
+  )
+}
+
+// ─── Weekly hours for calls ───────────────────────────────────────────────────
+// Weekly hours only: no date-specific time off and no rescheduling in the demo.
+
+type DayHours = { on: boolean; start: number; end: number }
+// Monday first; times are minutes after midnight
+type WeeklyHours = DayHours[]
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+// The demo's today is a Monday, so "Tomorrow" is Tuesday and the Friday call is 4 days out
+const DEMO_TODAY = 0
+const CALL_MINUTES = 30
+
+function weekdayIndex(dayOffset: number) {
+  return (DEMO_TODAY + dayOffset) % 7
+}
+
+const NINE = 9 * 60
+const SEED_HOURS: WeeklyHours = [
+  ...Array.from({ length: 5 }, () => ({ on: true, start: NINE, end: 17 * 60 })),
+  { on: true, start: NINE, end: 12 * 60 },
+  // Off, with weekday times ready if it is turned on
+  { on: false, start: NINE, end: 17 * 60 },
+]
+
+function loadHours(): WeeklyHours {
+  const saved = loadJson<unknown>(EXPERT_KEYS.availabilityHours, null)
+  const valid = Array.isArray(saved)
+    && saved.length === 7
+    && saved.every((d) => d && typeof d.on === 'boolean' && typeof d.start === 'number' && typeof d.end === 'number' && d.end > d.start)
+  return valid ? (saved as WeeklyHours) : SEED_HOURS
+}
+
+// 30-minute slots in the day's hours that no booked call overlaps; null when the day is off
+function freeSlots(day: DayHours, calls: DummyCall[]): number | null {
+  if (!day.on) return null
+  let free = 0
+  for (let t = day.start; t + CALL_MINUTES <= day.end; t += CALL_MINUTES) {
+    if (!calls.some((c) => c.startMinutes < t + CALL_MINUTES && c.startMinutes + CALL_MINUTES > t)) free++
+  }
+  return free
+}
+
+function clockLabel(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}
+
+// 06:00 to 22:00 in 30-minute steps
+const TIME_OPTIONS = Array.from({ length: 33 }, (_, i) => 6 * 60 + i * 30)
+
+// "Mon–Fri 09:00–17:00 · Sat 09:00–12:00": runs of consecutive days with the same hours
+function hoursSummary(hours: WeeklyHours) {
+  const parts: string[] = []
+  let i = 0
+  while (i < 7) {
+    const day = hours[i]
+    if (!day.on) { i++; continue }
+    let j = i
+    while (j + 1 < 7 && hours[j + 1].on && hours[j + 1].start === day.start && hours[j + 1].end === day.end) j++
+    const days = i === j ? WEEKDAYS[i].slice(0, 3) : `${WEEKDAYS[i].slice(0, 3)}–${WEEKDAYS[j].slice(0, 3)}`
+    parts.push(`${days} ${clockLabel(day.start)}–${clockLabel(day.end)}`)
+    i = j + 1
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'No hours set, so clients cannot book calls'
+}
+
+function TimeSelect({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="min-h-10 flex-1 min-w-0 rounded-xl px-3 text-[12px] outline-none"
+      style={{ background: 'var(--color-ground-deep)', color: 'var(--color-slate-100)', border: '1px solid var(--color-slate-700)' }}
+    >
+      {TIME_OPTIONS.map((m) => (
+        <option key={m} value={m}>{clockLabel(m)}</option>
+      ))}
+    </select>
+  )
+}
+
+function AvailabilityScreen({ hours, onSave }: { hours: WeeklyHours; onSave: (hours: WeeklyHours) => void }) {
+  const [draft, setDraft] = useState<WeeklyHours>(hours)
+  const [saved, setSaved] = useState(false)
+  const invalid = draft.some((d) => d.on && d.end <= d.start)
+  const changed = JSON.stringify(draft) !== JSON.stringify(hours)
+
+  function update(index: number, change: Partial<DayHours>) {
+    setDraft((prev) => prev.map((d, i) => (i === index ? { ...d, ...change } : d)))
+    setSaved(false)
+  }
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 animate-fade-in">
+      <PageTitle note="Clients can book 30-minute calls in these hours. Calls already booked aren't affected by changes.">
+        Availability
+      </PageTitle>
+
+      <div className="space-y-2 mb-5">
+        {draft.map((day, i) => {
+          const dayInvalid = day.on && day.end <= day.start
+          return (
+            <div
+              key={WEEKDAYS[i]}
+              className="rounded-2xl px-4 py-3 border"
+              style={{ background: 'var(--color-slate-900)', borderColor: dayInvalid ? 'var(--color-accent)' : 'var(--color-slate-700)' }}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>{WEEKDAYS[i]}</p>
+                  {!day.on && <p className="text-[10px]" style={{ color: 'var(--color-slate-400)' }}>Not available</p>}
+                </div>
+                <Switch checked={day.on} label={`Available on ${WEEKDAYS[i]}`} onChange={(on) => update(i, { on })} />
+              </div>
+              {day.on && (
+                <div className="flex items-center gap-2 mt-2">
+                  <TimeSelect label={`${WEEKDAYS[i]} start`} value={day.start} onChange={(start) => update(i, { start })} />
+                  <span className="text-[11px] flex-shrink-0" style={{ color: 'var(--color-slate-400)' }}>to</span>
+                  <TimeSelect label={`${WEEKDAYS[i]} end`} value={day.end} onChange={(end) => update(i, { end })} />
+                </div>
+              )}
+              {dayInvalid && (
+                <p className="text-[10px] font-semibold mt-1.5" style={{ color: 'var(--color-accent-text)' }}>The end time must be after the start time.</p>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => { onSave(draft); setSaved(true) }}
+        disabled={invalid || !changed}
+        className="w-full min-h-12 rounded-2xl text-white text-[13px] font-semibold disabled:opacity-40"
+        style={{ background: 'var(--color-accent)' }}
+      >
+        Save hours
+      </button>
+      <p aria-live="polite" className="text-[10px] mt-2 text-center" style={{ color: 'var(--color-slate-400)' }}>
+        {saved ? 'Hours saved' : invalid ? 'Fix the highlighted days to save.' : ''}
+      </p>
     </div>
   )
 }
@@ -2301,13 +2497,17 @@ function ProfileScreen({
   monthEarnings,
   crossTier,
   hiddenCount,
+  hours,
   onCrossTierChange,
+  onOpenAvailability,
 }: {
   historyItems: HistoryItem[]
   monthEarnings: number
   crossTier: boolean
   hiddenCount: number
+  hours: WeeklyHours
   onCrossTierChange: (v: boolean) => void
+  onOpenAvailability: () => void
 }) {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
@@ -2355,6 +2555,20 @@ function ProfileScreen({
           <span className="block text-[10px] mt-1" style={{ color: 'var(--color-accent-text)' }}>£{monthEarnings.toFixed(0)} this month</span>
         </div>
       </div>
+
+      {/* Weekly hours for calls */}
+      <button
+        type="button"
+        onClick={onOpenAvailability}
+        className="w-full rounded-3xl p-5 mb-4 flex items-center justify-between gap-4 border text-left"
+        style={{ background: 'var(--color-slate-900)', borderColor: 'var(--color-slate-700)' }}
+      >
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold" style={{ color: 'var(--color-slate-100)' }}>Availability for calls</p>
+          <p className="text-[10px] mt-1 leading-relaxed" style={{ color: 'var(--color-slate-400)' }}>{hoursSummary(hours)}</p>
+        </div>
+        <Chevron />
+      </button>
 
       {/* Cross-tier requests (opt-in) */}
       <div
@@ -2451,7 +2665,8 @@ function callFromRequest(request: DummyRequest, slot: CallSlot): DummyCall {
     time: slot.time,
     duration: slot.duration,
     payout: request.payout,
-    startsInHours: slot.startsInHours,
+    dayOffset: slot.dayOffset,
+    startMinutes: slot.startMinutes,
     requestId: request.id,
   }
 }
@@ -2556,6 +2771,7 @@ export default function ExpertDashboard() {
   const [activeCallId, setActiveCallId] = useState<string | null>(null)
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>(initial.history)
   const [monthEarnings, setMonthEarnings] = useState(initial.monthEarnings)
+  const [hours, setHours] = useState<WeeklyHours>(loadHours)
   // Community answers published in the demo, newest first (saved)
   const [answers, setAnswers] = useState<PublishedAnswer[]>(() => loadJson<PublishedAnswer[]>(EXPERT_KEYS.answers, []))
   const [openQuestionId, setOpenQuestionId] = useState<string | null>(null)
@@ -2582,6 +2798,10 @@ export default function ExpertDashboard() {
     saveJson(EXPERT_KEYS.requestState, requestRecords)
   }, [requestRecords])
 
+  useEffect(() => {
+    saveJson(EXPERT_KEYS.availabilityHours, hours)
+  }, [hours])
+
   function recordRequest(id: string, status: RequestStatus) {
     setRequestRecords((prev) =>
       prev.some((r) => r.id === id) ? prev.map((r) => (r.id === id ? { id, status } : r)) : [...prev, { id, status }]
@@ -2595,7 +2815,7 @@ export default function ExpertDashboard() {
     (a) => !a.hideWhenCompleted || !requestRecords.some((r) => r.id === a.hideWhenCompleted && r.status === 'completed')
   )
   const unseenNotifications = activity.some((a) => !seenNotifications.includes(a.id))
-  const sortedCalls = activeCalls.slice().sort((a, b) => a.startsInHours - b.startsInHours)
+  const sortedCalls = activeCalls.slice().sort((a, b) => a.dayOffset - b.dayOffset || a.startMinutes - b.startMinutes)
   const openQuestions = COMMUNITY_QUESTIONS.filter((q) => !answers.some((a) => a.questionId === q.id))
   const allAnswers = [...answers, ...SEEDED_ANSWERS]
   const openQuestion = COMMUNITY_QUESTIONS.find((q) => q.id === openQuestionId) ?? null
@@ -2616,6 +2836,7 @@ export default function ExpertDashboard() {
     if (screen === 'question') { setScreen('community'); return }
     if (screen === 'consultation') { setCompletedPayout(null); setScreen(chatReturn); return }
     if (screen === 'call-active') { setScreen('calls'); return }
+    if (screen === 'availability') { setScreen('profile'); return }
     if (screen === 'profile' && profileReturn) { setScreen(profileReturn); setProfileReturn(null); return }
     navigate('/expert')
   }
@@ -2841,6 +3062,7 @@ export default function ExpertDashboard() {
         {screen === 'calls' && (
           <CallsScreen
             calls={sortedCalls}
+            hours={hours}
             onJoin={handleJoinCall}
             onOpenBrief={setBriefRequestId}
           />
@@ -2869,8 +3091,14 @@ export default function ExpertDashboard() {
             monthEarnings={monthEarnings}
             crossTier={crossTier}
             hiddenCount={hiddenCount}
+            hours={hours}
             onCrossTierChange={setCrossTier}
+            onOpenAvailability={() => setScreen('availability')}
           />
+        )}
+
+        {screen === 'availability' && (
+          <AvailabilityScreen hours={hours} onSave={setHours} />
         )}
         {showTabs && (
           <WorkspaceTabs
