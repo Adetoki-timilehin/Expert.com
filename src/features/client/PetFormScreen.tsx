@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { speciesOptions, type SpeciesId } from '../../data/pets'
 import { petSexLabels, toIsoDate, type PetProfile, type PetSex } from '../../data/household'
-import { AccentBtn, Chip, TextField } from './ClientAtoms'
+import { AccentBtn, Chip, ChipGroup, TextField } from './ClientAtoms'
 
 // The fields this form edits. The caller fills in id, vaccinations, vet practice, image and dates.
 export type PetFormValues = Pick<
@@ -142,15 +142,6 @@ export default function PetFormScreen({
       <AccentBtn onClick={save} disabled={!ready} className="mt-auto">
         {pet ? 'Save changes' : 'Add pet'}
       </AccentBtn>
-    </div>
-  )
-}
-
-function ChipGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={label}>
-      <p className="text-[13px] font-medium mb-2 text-[var(--color-slate-200)]">{label}</p>
-      <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   )
 }

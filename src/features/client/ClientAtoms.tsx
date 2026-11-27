@@ -92,6 +92,16 @@ export function SectionLabel({ children, className = '' }: { children: ReactNode
   )
 }
 
+/** A labelled row of chips, for single-choice form fields */
+export function ChipGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="text-[13px] font-medium mb-2 text-[var(--color-slate-200)]">{label}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  )
+}
+
 /** Labelled text input, styled like the intake textarea */
 export function TextField({
   label, value, onChange, placeholder, type = 'text', required = false, inputMode,

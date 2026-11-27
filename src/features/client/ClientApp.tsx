@@ -23,6 +23,8 @@ import HomeScreen from './HomeScreen'
 import { avatarToneCount } from './PetAvatar'
 import PetFormScreen, { type PetFormValues } from './PetFormScreen'
 import PetProfileScreen from './PetProfileScreen'
+import ReminderFormScreen from './ReminderFormScreen'
+import RemindersScreen from './RemindersScreen'
 
 // The client app: a pet care hub with a floating tab bar. "Ask an expert" opens the
 // consultation flow (ClientDemo) full-screen, with the tab bar hidden.
@@ -39,10 +41,12 @@ const TABS: { id: ClientTab; label: string }[] = [
 type View =
   | { kind: 'pet'; petId: string }
   | { kind: 'pet-form'; petId?: string }
+  | { kind: 'reminders' }
+  | { kind: 'reminder-form' }
   | { kind: 'emergency' }
 
 // Views that keep the tab bar visible; forms and the emergency card take the whole screen
-const VIEWS_WITH_TABS: View['kind'][] = ['pet']
+const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders']
 
 const FLOW_OPEN_KEY = 'specialist.client.flowOpen'
 
@@ -114,6 +118,11 @@ export default function ClientApp() {
     setToast(`Done. Next due ${formatShortDate(next)}`)
   }
 
+  function addReminder(reminder: Omit<Reminder, 'id'>) {
+    setReminders((current) => [...current, { ...reminder, id: `r-${Date.now()}` }])
+    pop()
+  }
+
   function savePet(values: PetFormValues, petId?: string) {
     const updatedAt = new Date().toISOString()
     if (petId) {
@@ -142,6 +151,24 @@ export default function ClientApp() {
   } else if (view?.kind === 'pet-form') {
     const pet = view.petId ? pets.find((p) => p.id === view.petId) : undefined
     content = <PetFormScreen key={view.petId ?? 'new'} pet={pet} onSave={(values) => savePet(values, pet?.id)} />
+  } else if (view?.kind === 'reminders') {
+    content = (
+      <RemindersScreen
+        pets={pets}
+        activePet={resolvedActivePet}
+        reminders={reminders}
+        onDone={completeReminder}
+        onAdd={() => push({ kind: 'reminder-form' })}
+      />
+    )
+  } else if (view?.kind === 'reminder-form') {
+    content = (
+      <ReminderFormScreen
+        pets={pets}
+        defaultPetId={resolvedActivePet === 'all' ? pets[0]?.id ?? '' : resolvedActivePet}
+        onSave={addReminder}
+      />
+    )
   } else if (tab === 'account') {
     content = (
       <AccountScreen
@@ -163,6 +190,7 @@ export default function ClientApp() {
         onAskExpert={openFlow}
         onEmergency={() => push({ kind: 'emergency' })}
         onDone={completeReminder}
+        onSeeAll={() => push({ kind: 'reminders' })}
       />
     )
   }
