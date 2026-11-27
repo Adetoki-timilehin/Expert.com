@@ -1,8 +1,10 @@
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
+import { demoHomeFor } from './demoHome'
 import AppShell from '../components/layout/AppShell'
 
 export default function NotFoundScreen() {
   const navigate = useNavigate()
+  const demoHome = demoHomeFor(useLocation())
 
   return (
     <AppShell statusLabel="Page not found">
@@ -12,14 +14,16 @@ export default function NotFoundScreen() {
           We couldn’t find that screen
         </h1>
         <p className="text-[12px] leading-relaxed mb-7 text-[var(--color-slate-400)]">
-          Return to role selection and continue from your saved Client, Expert or Academy progress.
+          {demoHome
+            ? 'Go back to Peasy and carry on where you left off.'
+            : 'Return to role selection and continue from your saved Client, Expert or Academy progress.'}
         </p>
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => navigate(demoHome ?? '/')}
           className="w-full min-h-13 rounded-2xl bg-[var(--color-accent)] text-white text-[14px] font-semibold"
         >
-          Return home
+          {demoHome ? 'Back to Peasy' : 'Return home'}
         </button>
       </main>
     </AppShell>

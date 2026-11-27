@@ -19,7 +19,7 @@ export const faqItems: FaqItem[] = [
   {
     category: 'General',
     question: 'What is Peasy?',
-    answer: 'Peasy is an app for getting help with your pet from vets and other pet experts. You tell us about your pet, review the price and the information being shared, then connect through a secure consultation workspace.',
+    answer: 'Peasy is an app for looking after your pet. Keep your pets’ profiles and care reminders in one place, read expert answers to other owners’ questions, and chat with or call a vet or pet expert when you need help.',
   },
   {
     category: 'General',
@@ -39,22 +39,22 @@ export const faqItems: FaqItem[] = [
   {
     category: 'Clients',
     question: 'When am I charged?',
-    answer: 'The proposed MVP model authorises the consultation fee when a request is submitted and captures it only when an Expert accepts. Fees vary by tier — from £12 for a Supervised Academy Candidate to £45 for a Senior Verified Professional. If no eligible Expert accepts, the authorisation is released. This prototype only simulates that lifecycle.',
+    answer: 'Only after you’ve seen your matched expert and confirmed. Nothing is taken before that. A chat costs from £12 to £45 depending on the expert’s level, and a call with a Verified or Senior Verified Professional costs £55 or £90. You can cancel a call free of charge up to 24 hours before it starts. This prototype doesn’t take real payments.',
   },
   {
     category: 'Clients',
     question: 'What happens if no Expert is available?',
-    answer: 'The Client should receive a clear no-match state with options to retry, schedule later or cancel. No consultation payment should be captured when no Expert accepts.',
+    answer: 'You aren’t charged, because you only pay once you’ve seen your matched expert and confirmed. You can try again a little later. In this prototype an expert is always found.',
   },
   {
     category: 'Clients',
     question: 'Can I request a different Expert?',
-    answer: 'Yes. Match confirmation explains why an Expert was selected and allows another match request before the consultation begins.',
+    answer: 'Yes. Before you pay, the match screen explains why that expert was chosen, and you can tap Show me someone else to see another.',
   },
   {
     category: 'Clients',
     question: 'What do I receive after a consultation?',
-    answer: 'The initial offer includes up to 30 minutes of secure text consultation, a written summary, recommended next steps and one follow-up within 24 hours.',
+    answer: 'A chat of up to 30 minutes or a 30-minute call, then a written summary and recommended next steps, which are saved in Consultations. You can send one free follow-up within 24 hours, and we add a reminder to check how your pet is doing.',
   },
   {
     category: 'Clients',
@@ -124,12 +124,12 @@ export const faqItems: FaqItem[] = [
   {
     category: 'Pricing',
     question: 'How will Peasy decide prices?',
-    answer: 'The current tier prices — £12 for a Supervised Candidate to £45 for a Senior Verified Professional — are testable starting points for a focused text consultation. Pilot pricing should be informed by Client willingness to pay, Expert compensation, category complexity, duration, support costs, payment costs, VAT and sustainable marketplace economics.',
+    answer: 'The current prices — £12 for a Supervised Candidate to £45 for a Senior Verified Professional for a chat, and £55 or £90 for a call — are testable starting points. Pilot pricing should be informed by Client willingness to pay, Expert compensation, category complexity, duration, support costs, payment costs, VAT and sustainable marketplace economics.',
   },
   {
     category: 'Pricing',
     question: 'Will every consultation cost £25?',
-    answer: 'No. Prices vary by the Expert\'s tier and verification level, from £12 for a Supervised Academy Candidate up to £45 for a Senior Verified Professional. Clients always see the full price before authorising and Experts see their payout before accepting.',
+    answer: 'No. Prices vary by the Expert\'s tier and verification level, from £12 for a Supervised Academy Candidate up to £45 for a Senior Verified Professional. Clients always see the full price before they pay, and Experts see their payout before accepting.',
   },
   {
     category: 'Pricing',

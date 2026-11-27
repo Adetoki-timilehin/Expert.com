@@ -1,9 +1,11 @@
-import { useNavigate, useRouteError } from 'react-router'
+import { useLocation, useNavigate, useRouteError } from 'react-router'
+import { demoHomeFor } from './demoHome'
 import AppShell from '../components/layout/AppShell'
 
 export default function RouteErrorScreen() {
   const navigate = useNavigate()
   const error = useRouteError()
+  const demoHome = demoHomeFor(useLocation())
 
   console.error('Peasy route error', error)
 
@@ -20,7 +22,9 @@ export default function RouteErrorScreen() {
           This screen could not be loaded
         </h1>
         <p className="text-[12px] leading-relaxed mb-7 text-[var(--color-slate-400)]">
-          Your saved demo progress is still available. Reload this screen or return to role selection.
+          {demoHome
+            ? 'Your saved demo progress is still available. Reload this screen or go back to Peasy.'
+            : 'Your saved demo progress is still available. Reload this screen or return to role selection.'}
         </p>
         <button
           type="button"
@@ -31,10 +35,10 @@ export default function RouteErrorScreen() {
         </button>
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => navigate(demoHome ?? '/')}
           className="w-full min-h-11 mt-3 rounded-2xl text-[12px] font-semibold text-[var(--color-slate-400)]"
         >
-          Return home
+          {demoHome ? 'Back to Peasy' : 'Return home'}
         </button>
       </main>
     </AppShell>
