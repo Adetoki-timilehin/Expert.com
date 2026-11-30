@@ -1,29 +1,24 @@
-import { speciesOptions, type SpeciesId } from '../../data/pets'
-import { filterFeed, speciesWithPosts, type FeedFilter, type FeedItem } from '../../data/community'
+import { filterFeed, speciesFilterLabel, speciesWithPosts, type FeedFilter, type FeedItem } from '../../data/community'
 import { Chip } from './ClientAtoms'
 import CommunityCard from './CommunityCard'
 
 export default function CommunityScreen({
   items,
   filter,
-  yourSpecies,
   onFilterChange,
   onOpenPost,
   onAsk,
 }: {
   items: FeedItem[]
   filter: FeedFilter
-  // Species shown under "Your pets": every pet in the household
-  yourSpecies: SpeciesId[]
   onFilterChange: (filter: FeedFilter) => void
   onOpenPost: (id: string) => void
   onAsk: () => void
 }) {
-  const visible = filterFeed(items, filter, yourSpecies)
+  const visible = filterFeed(items, filter)
   const chips: { id: FeedFilter; label: string }[] = [
-    ...(yourSpecies.length > 0 ? [{ id: 'yours' as const, label: 'Your pets' }] : []),
-    { id: 'all', label: 'All' },
-    ...speciesWithPosts().map((id) => ({ id, label: speciesOptions.find((s) => s.id === id)?.label ?? id })),
+    { id: 'all', label: 'All pets' },
+    ...speciesWithPosts().map((id) => ({ id, label: speciesFilterLabel(id) })),
   ]
 
   return (
@@ -52,7 +47,7 @@ export default function CommunityScreen({
 
       {visible.length === 0 ? (
         <p className="rounded-3xl p-4 border text-[12px] bg-[var(--color-slate-900)] border-[var(--color-slate-700)] text-[var(--color-slate-400)]">
-          No questions here yet.
+          No questions about these pets yet.
         </p>
       ) : (
         <div className="space-y-3">

@@ -278,7 +278,7 @@ export function tierShortLabel(tierId: ExpertTierId): string {
   return short[tierId] ?? tiers[tierId]?.name ?? ''
 }
 
-// The species shown under "Your pets": the selected pet's, or every pet's in the household
+// The selected pet's species, or every species in the household (for Home's preview)
 export function yourPetsSpecies(pets: PetProfile[], activePetId: string | 'all'): SpeciesId[] {
   const chosen = activePetId === 'all' ? pets : pets.filter((pet) => pet.id === activePetId)
   return [...new Set(chosen.map((pet) => pet.speciesId))]
@@ -296,7 +296,8 @@ export type FeedItem = {
   pet?: PetProfile
 }
 
-export type FeedFilter = 'yours' | 'all' | SpeciesId
+// The Community feed shows every post; the only filter is by species
+export type FeedFilter = 'all' | SpeciesId
 
 export function ownQuestionAsPost(question: OwnQuestion, pets: PetProfile[]): FeedItem {
   const pet = pets.find((p) => p.id === question.petId)
@@ -322,19 +323,38 @@ export function ownQuestionAsPost(question: OwnQuestion, pets: PetProfile[]): Fe
   }
 }
 
-// The owner's questions first (newest first), then the community's
+// Every post, newest first, the owner's own questions mixed in like any other post
 export function buildFeed(questions: OwnQuestion[], pets: PetProfile[]): FeedItem[] {
   return [
     ...questions.map((question) => ownQuestionAsPost(question, pets)),
     ...loadCommunityPosts().map((post) => ({ post, own: false, speciesId: post.speciesId })),
-  ]
+  ].sort((a, b) => b.post.postedAt.localeCompare(a.post.postedAt))
 }
 
-// "Your pets" keeps the owner's own questions whatever their species
-export function filterFeed(items: FeedItem[], filter: FeedFilter, yourSpecies: SpeciesId[]): FeedItem[] {
+export function filterFeed(items: FeedItem[], filter: FeedFilter): FeedItem[] {
   if (filter === 'all') return items
-  if (filter === 'yours') return items.filter((item) => item.own || (item.speciesId !== null && yourSpecies.includes(item.speciesId)))
   return items.filter((item) => item.speciesId === filter)
+}
+
+// Home's preview: posts about the species the owner keeps (no filter label is shown there)
+export function postsForSpecies(items: FeedItem[], species: SpeciesId[]): FeedItem[] {
+  if (species.length === 0) return items
+  return items.filter((item) => item.speciesId !== null && species.includes(item.speciesId))
+}
+
+// Filter chip labels: "Dogs", "Cats", "Small pets"
+const speciesPlurals: Record<SpeciesId, string> = {
+  dog: 'Dogs',
+  cat: 'Cats',
+  rabbit: 'Rabbits',
+  'small-pet': 'Small pets',
+  bird: 'Birds',
+  reptile: 'Reptiles',
+  other: 'Other pets',
+}
+
+export function speciesFilterLabel(id: SpeciesId): string {
+  return speciesPlurals[id]
 }
 
 // Species that have community posts, in the usual species order

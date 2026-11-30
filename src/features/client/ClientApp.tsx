@@ -22,7 +22,7 @@ import {
 } from '../../data/household'
 import {
   buildFeed,
-  filterFeed,
+  postsForSpecies,
   loadHelpful,
   loadOwnQuestions,
   saveHelpful,
@@ -101,7 +101,7 @@ export default function ClientApp() {
   const [ownQuestions, setOwnQuestions] = useState<OwnQuestion[]>(loadOwnQuestions)
   const [helpful, setHelpful] = useState<string[]>(loadHelpful)
   // Kept here so it survives opening a question and coming back
-  const [communityFilter, setCommunityFilter] = useState<FeedFilter>('yours')
+  const [communityFilter, setCommunityFilter] = useState<FeedFilter>('all')
 
   useEffect(() => saveTab(tab), [tab])
   useEffect(() => savePets(pets), [pets])
@@ -125,13 +125,10 @@ export default function ClientApp() {
   // Read from the flow's saved state; recomputed whenever the app renders with the flow closed
   const ongoing = flowOpen ? null : readOngoingConsultation()
 
-  // Community's "Your pets" is the whole household; Home's section follows the selected pet
-  const householdSpecies = yourPetsSpecies(pets, 'all')
+  // Community shows every post; Home's preview follows the selected pet's species
   const homeSpecies = yourPetsSpecies(pets, resolvedActivePet)
   const feed = buildFeed(ownQuestions, pets)
-  // With no pets there is no "Your pets" filter
-  const feedFilter: FeedFilter = communityFilter === 'yours' && householdSpecies.length === 0 ? 'all' : communityFilter
-  const homeCommunity = filterFeed(feed.filter((item) => !item.own), homeSpecies.length > 0 ? 'yours' : 'all', homeSpecies).slice(0, 2)
+  const homeCommunity = postsForSpecies(feed.filter((item) => !item.own), homeSpecies).slice(0, 2)
 
   const view = stack[stack.length - 1] ?? null
   const showTabs = !view || VIEWS_WITH_TABS.includes(view.kind)
@@ -189,8 +186,8 @@ export default function ClientApp() {
 
   function postQuestion(question: Omit<OwnQuestion, 'id' | 'postedAt'>) {
     setOwnQuestions((current) => [{ ...question, id: `question-${Date.now()}`, postedAt: new Date().toISOString() }, ...current])
-    // Back to the feed, where "Your pets" always lists the owner's own questions first
-    setCommunityFilter('yours')
+    // Back to the whole feed, where the new question is the newest post
+    setCommunityFilter('all')
     pop()
     setToast('Question posted')
   }
@@ -311,8 +308,7 @@ export default function ClientApp() {
     content = (
       <CommunityScreen
         items={feed}
-        filter={feedFilter}
-        yourSpecies={householdSpecies}
+        filter={communityFilter}
         onFilterChange={setCommunityFilter}
         onOpenPost={(id) => push({ kind: 'post', id })}
         onAsk={() => push({ kind: 'ask-community' })}
@@ -355,8 +351,7 @@ export default function ClientApp() {
           setStack([{ kind: 'post', id }])
         }}
         onSeeCommunity={() => {
-          // Match what Home showed
-          setCommunityFilter('yours')
+          setCommunityFilter('all')
           goToTab('community')
         }}
         onSelectPet={setActivePet}

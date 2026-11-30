@@ -34,7 +34,7 @@ export default function HomeScreen({
   reminders: Reminder[]
   ongoing: OngoingConsultation | null
   onOpenOngoing: () => void
-  // Already picked by the caller (matching "Your pets"), shown as given
+  // Already picked by the caller (posts about the selected pets' species), shown as given
   communityItems: FeedItem[]
   onOpenPost: (id: string) => void
   onSeeCommunity: () => void
