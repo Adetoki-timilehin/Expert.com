@@ -38,12 +38,13 @@ export function TopicTags({ topics }: { topics: FeedItem['post']['topics'] }) {
   )
 }
 
-// A question in the feed (and on Home): pet, title, tags, and who answered
+// A question in the feed (and on Home): pet, title, tags, who answered, and how many owners replied
 export default function CommunityCard({ item, onOpen, compact = false }: { item: FeedItem; onOpen: () => void; compact?: boolean }) {
   const { post } = item
   const first = post.answers[0]
   const firstExpert = first ? findExpert(first.expertName) : undefined
   const more = post.answers.length - 1
+  const replies = post.ownerReplies.length
 
   return (
     <button
@@ -83,6 +84,15 @@ export default function CommunityCard({ item, onOpen, compact = false }: { item:
           </>
         ) : (
           <span className="text-[11px] text-[var(--color-slate-400)]">Waiting for an expert</span>
+        )}
+        {replies > 0 && (
+          <span className="ml-auto flex-shrink-0 flex items-center gap-1 text-[11px] text-[var(--color-slate-400)]">
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <span className="sr-only">{replies === 1 ? '1 owner reply' : `${replies} owner replies`}</span>
+            <span aria-hidden="true">{replies}</span>
+          </span>
         )}
       </span>
     </button>

@@ -1,26 +1,138 @@
 import { useState } from 'react'
 import { lowestPrice } from '../../data/pets'
-import { agoLabel, findExpert, petLine, type FeedItem } from '../../data/community'
+import { agoLabel, findExpert, petLine, REPLY_MAX, type FeedItem, type OwnerReply } from '../../data/community'
 import { AccentBtn, ExpertPhoto, SectionLabel, Sheet, TierBadge } from './ClientAtoms'
 import { PostAvatar, TopicTags } from './CommunityCard'
+
+const REPLY_MIN = 10
+
+function HelpfulButton({ count, marked, onToggle }: { count: number; marked: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={marked}
+      className="min-h-10 mt-3 px-3 rounded-xl border text-[11px] font-semibold transition-colors"
+      style={{
+        background: marked ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
+        borderColor: marked ? 'var(--color-accent)' : 'var(--color-slate-700)',
+        color: marked ? 'var(--color-accent-text)' : 'var(--color-slate-400)',
+      }}
+    >
+      Helpful · {count + (marked ? 1 : 0)}
+    </button>
+  )
+}
+
+// Another owner's experience: plainer than an expert answer, with no badge or sources
+function OwnerReplyCard({
+  reply,
+  marked,
+  onToggleHelpful,
+  onDelete,
+}: {
+  reply: OwnerReply
+  marked: boolean
+  onToggleHelpful: () => void
+  onDelete: () => void
+}) {
+  return (
+    <article className="rounded-3xl p-4 bg-[var(--color-slate-800)]">
+      <p className="text-[12px] font-semibold text-[var(--color-slate-100)]">
+        {reply.own ? 'You' : reply.authorFirstName}
+        {reply.authorContext && <span className="font-normal text-[var(--color-slate-400)]"> · {reply.authorContext}</span>}
+      </p>
+      <p className="text-[11px] mb-2 text-[var(--color-slate-400)]">{agoLabel(reply.postedAt)}</p>
+      <p className="text-[13px] leading-[1.6] text-[var(--color-slate-200)]">{reply.text}</p>
+      {reply.own ? (
+        <button type="button" onClick={onDelete} className="min-h-10 mt-2 text-[11px] font-semibold text-[var(--color-slate-400)]">
+          Delete reply
+        </button>
+      ) : (
+        <HelpfulButton count={reply.helpfulCount} marked={marked} onToggle={onToggleHelpful} />
+      )}
+    </article>
+  )
+}
 
 export default function CommunityPostScreen({
   item,
   helpful,
   onToggleHelpful,
+  onReply,
+  onDeleteReply,
   onAskExpert,
   onDelete,
 }: {
   item: FeedItem
-  // Ids of answers the owner marked helpful
+  // Ids of answers and owner replies the owner marked helpful
   helpful: string[]
-  onToggleHelpful: (answerId: string) => void
+  onToggleHelpful: (id: string) => void
+  onReply: (text: string) => void
+  onDeleteReply: (id: string) => void
   onAskExpert: () => void
   // Own questions only
   onDelete?: () => void
 }) {
   const { post } = item
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [draft, setDraft] = useState('')
+  const canReply = draft.trim().length >= REPLY_MIN
+
+  function sendReply() {
+    if (!canReply) return
+    onReply(draft.trim())
+    setDraft('')
+  }
+
+  // Owners talk to each other here; expert answers stay above, apart
+  const ownerSection = (
+    <section aria-labelledby="owner-replies" className="mb-6">
+      <SectionLabel className="mb-0.5">
+        <span id="owner-replies">From owners · {post.ownerReplies.length}</span>
+      </SectionLabel>
+      <p className="text-[11px] mb-3 text-[var(--color-slate-400)]">Personal experiences, not expert advice.</p>
+      {post.ownerReplies.length > 0 && (
+        <div className="space-y-2 mb-3">
+          {post.ownerReplies.map((reply) => (
+            <OwnerReplyCard
+              key={reply.id}
+              reply={reply}
+              marked={helpful.includes(reply.id)}
+              onToggleHelpful={() => onToggleHelpful(reply.id)}
+              onDelete={() => onDeleteReply(reply.id)}
+            />
+          ))}
+        </div>
+      )}
+      <label htmlFor="reply-text" className="block text-[12px] font-semibold mb-1.5 text-[var(--color-slate-200)]">
+        Add a reply
+      </label>
+      <textarea
+        id="reply-text"
+        value={draft}
+        maxLength={REPLY_MAX}
+        rows={3}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder="Been through this? Share what happened."
+        aria-describedby="reply-hint"
+        className="w-full rounded-2xl px-4 py-3 text-[14px] leading-[1.6] resize-none text-[var(--color-slate-100)] outline-none border border-[var(--color-slate-700)] bg-[var(--color-slate-900)] focus:border-[var(--color-accent)] transition-colors"
+      />
+      <div className="flex items-center justify-between gap-3 mt-2">
+        <p id="reply-hint" className="text-[11px] text-[var(--color-slate-400)]">
+          Share your own experience. Leave advice to the experts.
+        </p>
+        <button
+          type="button"
+          onClick={sendReply}
+          disabled={!canReply}
+          className="flex-shrink-0 min-h-10 px-4 rounded-xl text-[12px] font-semibold text-white bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        >
+          Reply
+        </button>
+      </div>
+    </section>
+  )
   const askLabel = `Ask an expert privately · from £${lowestPrice()}`
 
   return (
@@ -57,6 +169,7 @@ export default function CommunityPostScreen({
             <p className="text-[13px] font-semibold mb-3 text-[var(--color-slate-100)]">Want an answer now?</p>
             <AccentBtn onClick={onAskExpert}>{askLabel}</AccentBtn>
           </div>
+          {ownerSection}
           {onDelete && (
             <button
               type="button"
@@ -90,7 +203,7 @@ export default function CommunityPostScreen({
       ) : (
         <>
           <SectionLabel className="mb-2">
-            {post.answers.length} {post.answers.length === 1 ? 'answer' : 'answers'}
+            {post.answers.length} expert {post.answers.length === 1 ? 'answer' : 'answers'}
           </SectionLabel>
           <div className="space-y-3 mb-6">
             {post.answers.map((answer) => {
@@ -125,23 +238,13 @@ export default function CommunityPostScreen({
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => onToggleHelpful(answer.id)}
-                    aria-pressed={marked}
-                    className="min-h-10 mt-3 px-3 rounded-xl border text-[11px] font-semibold transition-colors"
-                    style={{
-                      background: marked ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
-                      borderColor: marked ? 'var(--color-accent)' : 'var(--color-slate-700)',
-                      color: marked ? 'var(--color-accent-text)' : 'var(--color-slate-400)',
-                    }}
-                  >
-                    Helpful · {answer.helpfulCount + (marked ? 1 : 0)}
-                  </button>
+                  <HelpfulButton count={answer.helpfulCount} marked={marked} onToggle={() => onToggleHelpful(answer.id)} />
                 </article>
               )
             })}
           </div>
+
+          {ownerSection}
 
           <p className="text-[11px] leading-relaxed mb-3 text-[var(--color-slate-400)]">
             General information, not a diagnosis. For advice about your pet, ask an expert privately.

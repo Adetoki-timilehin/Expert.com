@@ -2,8 +2,8 @@ import { expertsByTier, speciesOptions, type PetExpert, type SpeciesId, type Top
 import { tiers, type ExpertTierId } from './tiers'
 import { owner, petAge, type PetProfile } from './household'
 
-// Community: public questions from pet owners, answered by Peasy experts. The seed posts are
-// sourced, scripted content (checked 27 Nov 2026); keep the wording as written. Their times are
+// Community: public questions from pet owners, answered by Peasy experts, with replies from other
+// owners sharing their experience. The seed posts are sourced, scripted content (checked 27 Nov 2026); keep the wording as written. Their times are
 // worked out from now each time they load (they aren't stored), so they never go stale.
 
 export type CommunitySource = { label: string; url: string }
@@ -16,6 +16,19 @@ export type CommunityAnswer = {
   text: string
   helpfulCount: number
   sources: CommunitySource[]
+}
+
+// A reply from another owner: their own experience, never advice. Shown under the expert
+// answers, under "From owners". Not answered by experts in the demo.
+export type OwnerReply = {
+  id: string
+  authorFirstName: string
+  // "Owner of a 16-year-old cat"; blank for the owner's own replies
+  authorContext: string
+  postedAt: string
+  text: string
+  helpfulCount: number
+  own?: boolean
 }
 
 export type CommunityPost = {
@@ -32,7 +45,18 @@ export type CommunityPost = {
   title: string
   body: string
   answers: CommunityAnswer[]
+  ownerReplies: OwnerReply[]
 }
+
+// A reply the owner wrote. Stored as entered; shown through ownReplyAsOwnerReply.
+export type OwnReply = {
+  id: string
+  postId: string
+  text: string
+  postedAt: string
+}
+
+export const REPLY_MAX = 300
 
 // A question the owner posted. Stored as entered; shown through ownQuestionAsPost.
 export type OwnQuestion = {
@@ -80,6 +104,24 @@ function seedPosts(): CommunityPost[] {
           ],
         },
       ],
+      ownerReplies: [
+        {
+          id: 'post-biscuit-crate-r1',
+          authorFirstName: 'Lucy',
+          authorContext: 'Cockapoo owner',
+          postedAt: hoursAgo(40),
+          text: 'We had exactly this with ours. Moving the crate next to our bed for the first couple of weeks made a huge difference, then we moved it back to the kitchen bit by bit. It does get better!',
+          helpfulCount: 18,
+        },
+        {
+          id: 'post-biscuit-crate-r2',
+          authorFirstName: 'Tom',
+          authorContext: 'Labrador owner',
+          postedAt: hoursAgo(30),
+          text: 'The first week was the hardest for us too. By the second week our pup was sleeping through most nights. Hang in there.',
+          helpfulCount: 9,
+        },
+      ],
     },
     {
       id: 'post-pepper-diet',
@@ -117,6 +159,16 @@ function seedPosts(): CommunityPost[] {
           ],
         },
       ],
+      ownerReplies: [
+        {
+          id: 'post-pepper-diet-r1',
+          authorFirstName: 'Ellie',
+          authorContext: 'Owner of two rabbits',
+          postedAt: hoursAgo(70),
+          text: 'I moved mine over to mostly hay last year and did it slowly over a couple of weeks. They eat far more hay now, and our vet was pleased at their last check-up.',
+          helpfulCount: 11,
+        },
+      ],
     },
     {
       id: 'post-luna-thirst',
@@ -144,6 +196,24 @@ function seedPosts(): CommunityPost[] {
             { label: 'PDSA: Chronic kidney disease (CKD) in cats', url: 'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/chronic-kidney-disease-in-cats' },
             { label: 'PDSA: Hyperthyroidism in cats', url: 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/hyperthyroidism-in-cats' },
           ],
+        },
+      ],
+      ownerReplies: [
+        {
+          id: 'post-luna-thirst-r1',
+          authorFirstName: 'Sue',
+          authorContext: 'Owner of a 16-year-old cat',
+          postedAt: hoursAgo(20),
+          text: 'Our old boy had the same thing, and it turned out to be his thyroid. He\'s on tablets now and doing really well. So glad we went when we did.',
+          helpfulCount: 23,
+        },
+        {
+          id: 'post-luna-thirst-r2',
+          authorFirstName: 'Raj',
+          authorContext: 'Cat owner',
+          postedAt: hoursAgo(12),
+          text: 'Getting a urine sample from a cat felt impossible until our vet gave us special litter that doesn\'t soak anything up. Might be worth asking yours about it.',
+          helpfulCount: 14,
         },
       ],
     },
@@ -183,6 +253,16 @@ function seedPosts(): CommunityPost[] {
           ],
         },
       ],
+      ownerReplies: [
+        {
+          id: 'post-max-pulling-r1',
+          authorFirstName: 'Jo',
+          authorContext: 'Owner of a rescue German Shepherd',
+          postedAt: hoursAgo(100),
+          text: 'I was in the same boat with my shepherd. Standing still every time he pulled felt silly at first, but after a few weeks of short, quiet walks he\'d got the idea. My shoulder thanks me!',
+          helpfulCount: 16,
+        },
+      ],
     },
     {
       id: 'post-nibbles-eating',
@@ -208,6 +288,16 @@ function seedPosts(): CommunityPost[] {
             { label: 'PDSA: Guinea pig health', url: 'https://www.pdsa.org.uk/guineapighealth' },
             { label: 'RSPCA: Guinea pig health', url: 'https://www.rspca.org.uk/adviceandwelfare/pets/rodents/guineapigs/health' },
           ],
+        },
+      ],
+      ownerReplies: [
+        {
+          id: 'post-nibbles-eating-r1',
+          authorFirstName: 'Kate',
+          authorContext: 'Guinea pig owner',
+          postedAt: hoursAgo(1),
+          text: 'Hope she\'s okay. Ours went off her food once and the vet found a tooth problem, so I\'m glad you\'re getting her seen today.',
+          helpfulCount: 6,
         },
       ],
     },
@@ -236,6 +326,16 @@ function seedPosts(): CommunityPost[] {
             { label: 'RSPCA: Birds', url: 'https://www.rspca.org.uk/adviceandwelfare/pets/birds' },
             { label: 'RSPCA: Birds, company', url: 'https://www.rspca.org.uk/adviceandwelfare/pets/birds/company' },
           ],
+        },
+      ],
+      ownerReplies: [
+        {
+          id: 'post-kiwi-alone-r1',
+          authorFirstName: 'Ben',
+          authorContext: 'Budgie owner',
+          postedAt: hoursAgo(130),
+          text: 'We got a second budgie for ours and kept them in separate cages side by side for a while first. They chatter to each other all day now.',
+          helpfulCount: 8,
         },
       ],
     },
@@ -319,16 +419,41 @@ export function ownQuestionAsPost(question: OwnQuestion, pets: PetProfile[]): Fe
       title: question.title,
       body: question.details,
       answers: [],
+      // Scripted: one owner replies as soon as the question is posted, so it isn't a dead end
+      ownerReplies: [
+        {
+          id: `${question.id}-r1`,
+          authorFirstName: 'Jess',
+          authorContext: 'Pet owner',
+          postedAt: question.postedAt,
+          text: "Following this one. We went through something similar with ours, so I'd love to hear what the experts say.",
+          helpfulCount: 0,
+        },
+      ],
     },
   }
 }
 
-// Every post, newest first, the owner's own questions mixed in like any other post
-export function buildFeed(questions: OwnQuestion[], pets: PetProfile[]): FeedItem[] {
-  return [
+function ownReplyAsOwnerReply(reply: OwnReply): OwnerReply {
+  return { id: reply.id, authorFirstName: owner.firstName, authorContext: '', postedAt: reply.postedAt, text: reply.text, helpfulCount: 0, own: true }
+}
+
+// Every post, newest first, the owner's own questions mixed in like any other post. The owner's
+// replies follow each post's other replies, oldest first.
+export function buildFeed(questions: OwnQuestion[], pets: PetProfile[], replies: OwnReply[] = []): FeedItem[] {
+  const items: FeedItem[] = [
     ...questions.map((question) => ownQuestionAsPost(question, pets)),
     ...loadCommunityPosts().map((post) => ({ post, own: false, speciesId: post.speciesId })),
-  ].sort((a, b) => b.post.postedAt.localeCompare(a.post.postedAt))
+  ]
+  return items
+    .map((item) => {
+      const mine = replies
+        .filter((reply) => reply.postId === item.post.id)
+        .sort((a, b) => a.postedAt.localeCompare(b.postedAt))
+        .map(ownReplyAsOwnerReply)
+      return mine.length ? { ...item, post: { ...item.post, ownerReplies: [...item.post.ownerReplies, ...mine] } } : item
+    })
+    .sort((a, b) => b.post.postedAt.localeCompare(a.post.postedAt))
 }
 
 export function filterFeed(items: FeedItem[], filter: FeedFilter): FeedItem[] {
@@ -372,6 +497,7 @@ export function petLine(post: CommunityPost): string {
 
 const QUESTIONS_KEY = 'specialist.client.questions'
 const HELPFUL_KEY = 'specialist.client.helpful'
+const REPLIES_KEY = 'specialist.client.replies'
 
 function readList<T>(key: string, isValid: (item: unknown) => item is T): T[] {
   try {
@@ -397,7 +523,21 @@ export function saveOwnQuestions(questions: OwnQuestion[]) {
   localStorage.setItem(QUESTIONS_KEY, JSON.stringify(questions))
 }
 
-// Ids of answers the owner marked helpful
+function isOwnReply(item: unknown): item is OwnReply {
+  const reply = item as OwnReply
+  return Boolean(reply) && typeof reply.id === 'string' && typeof reply.postId === 'string'
+    && typeof reply.text === 'string' && typeof reply.postedAt === 'string'
+}
+
+export function loadOwnReplies(): OwnReply[] {
+  return readList(REPLIES_KEY, isOwnReply)
+}
+
+export function saveOwnReplies(replies: OwnReply[]) {
+  localStorage.setItem(REPLIES_KEY, JSON.stringify(replies))
+}
+
+// Ids of answers and owner replies the owner marked helpful
 export function loadHelpful(): string[] {
   return readList(HELPFUL_KEY, (item): item is string => typeof item === 'string')
 }

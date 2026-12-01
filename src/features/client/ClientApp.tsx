@@ -24,12 +24,15 @@ import {
   buildFeed,
   postsForSpecies,
   loadHelpful,
+  loadOwnReplies,
   loadOwnQuestions,
   saveHelpful,
+  saveOwnReplies,
   saveOwnQuestions,
   yourPetsSpecies,
   type FeedFilter,
   type OwnQuestion,
+  type OwnReply,
 } from '../../data/community'
 import AskCommunityScreen from './AskCommunityScreen'
 import ClientDemo from './ClientDemo'
@@ -100,6 +103,7 @@ export default function ClientApp() {
   const [toast, setToast] = useState<string | null>(null)
   const [ownQuestions, setOwnQuestions] = useState<OwnQuestion[]>(loadOwnQuestions)
   const [helpful, setHelpful] = useState<string[]>(loadHelpful)
+  const [ownReplies, setOwnReplies] = useState<OwnReply[]>(loadOwnReplies)
   // Kept here so it survives opening a question and coming back
   const [communityFilter, setCommunityFilter] = useState<FeedFilter>('all')
 
@@ -111,6 +115,7 @@ export default function ClientApp() {
   useEffect(() => localStorage.setItem(FLOW_OPEN_KEY, String(flowOpen)), [flowOpen])
   useEffect(() => saveOwnQuestions(ownQuestions), [ownQuestions])
   useEffect(() => saveHelpful(helpful), [helpful])
+  useEffect(() => saveOwnReplies(ownReplies), [ownReplies])
 
   useEffect(() => {
     if (!toast) return
@@ -127,7 +132,7 @@ export default function ClientApp() {
 
   // Community shows every post; Home's preview follows the selected pet's species
   const homeSpecies = yourPetsSpecies(pets, resolvedActivePet)
-  const feed = buildFeed(ownQuestions, pets)
+  const feed = buildFeed(ownQuestions, pets, ownReplies)
   const homeCommunity = postsForSpecies(feed.filter((item) => !item.own), homeSpecies).slice(0, 2)
 
   const view = stack[stack.length - 1] ?? null
@@ -194,8 +199,19 @@ export default function ClientApp() {
 
   function deleteQuestion(id: string) {
     setOwnQuestions((current) => current.filter((question) => question.id !== id))
+    setOwnReplies((current) => current.filter((reply) => reply.postId !== id))
     pop()
     setToast('Question deleted')
+  }
+
+  function postReply(postId: string, text: string) {
+    setOwnReplies((current) => [...current, { id: `reply-${Date.now()}`, postId, text, postedAt: new Date().toISOString() }])
+    setToast('Reply posted')
+  }
+
+  function deleteReply(id: string) {
+    setOwnReplies((current) => current.filter((reply) => reply.id !== id))
+    setToast('Reply deleted')
   }
 
   function toggleHelpful(answerId: string) {
@@ -292,6 +308,8 @@ export default function ClientApp() {
         item={item}
         helpful={helpful}
         onToggleHelpful={toggleHelpful}
+        onReply={(text) => postReply(item.post.id, text)}
+        onDeleteReply={deleteReply}
         onAskExpert={askExpert}
         onDelete={item.own ? () => deleteQuestion(item.post.id) : undefined}
       />
