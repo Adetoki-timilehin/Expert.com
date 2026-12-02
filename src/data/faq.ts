@@ -59,7 +59,7 @@ export const faqItems: FaqItem[] = [
   {
     category: 'Clients',
     question: 'What do I receive after a consultation?',
-    answer: 'A chat of up to 30 minutes or a 30-minute call, then a written summary and recommended next steps, which are saved in Consultations. You can send one free follow-up within 24 hours, and we add a reminder to check how your pet is doing.',
+    answer: 'A chat of up to 30 minutes or a 30-minute call, then a written summary and recommended next steps, which are saved in Consultations. The expert may also suggest reminders, such as checking how your pet is doing, which you can add with one tap.',
   },
   {
     category: 'Clients',

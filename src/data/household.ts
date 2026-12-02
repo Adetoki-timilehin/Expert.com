@@ -206,6 +206,8 @@ export type Reminder = {
   dueDate: string
   repeat: ReminderRepeat
   done?: boolean
+  // When it was marked done (ISO date). A repeating reminder leaves a done copy behind.
+  doneAt?: string
 }
 
 export const reminderTypes: { id: ReminderType; label: string; defaultTitle: string }[] = [
@@ -240,7 +242,7 @@ function seedReminders(today = new Date()): Reminder[] {
     { id: 'r-bella-flea', petId: 'bella', type: 'flea-tick', title: 'Flea & tick treatment', dueDate: toIsoDate(addDays(today, 2)), repeat: 'monthly' },
     { id: 'r-bella-booster', petId: 'bella', type: 'vaccination', title: 'Annual booster', dueDate: toIsoDate(addDays(today, 21)), repeat: 'yearly' },
     { id: 'r-milo-checkup', petId: 'milo', type: 'check-up', title: 'Annual check-up & vaccinations', dueDate: toIsoDate(addDays(today, 10)), repeat: 'yearly' },
-    // Follow-ups from the two seeded past consultations
+    // Suggested by the two seeded past consultations, and added
     { id: 'r-milo-litter', petId: 'milo', type: 'other', title: "Replace Milo's litter", dueDate: toIsoDate(addDays(today, 3)), repeat: 'weekly' },
     { id: 'r-bella-weigh', petId: 'bella', type: 'other', title: 'Weigh Bella', dueDate: toIsoDate(addDays(today, 12)), repeat: 'every-4-weeks' },
   ]
@@ -280,7 +282,33 @@ export function nextDueDate(reminder: Reminder, today = new Date()): string {
   return toIsoDate(addMonths(base, months[reminder.repeat]))
 }
 
+// The done copy a repeating reminder leaves behind when it rolls forward
+export function doneCopy(reminder: Reminder, today = new Date()): Reminder {
+  return { ...reminder, id: `${reminder.id}-done-${Date.now()}`, repeat: 'none', done: true, doneAt: toIsoDate(today) }
+}
+
 // ─── Past consultations ───────────────────────────────────────────────────────
+
+// A reminder the expert suggests at the end of a consultation. The owner chooses whether to add it.
+export type SuggestedReminder = {
+  id: string
+  petId: string
+  type: ReminderType
+  title: string
+  // Due this many days after it's added
+  inDays: number
+  repeat: ReminderRepeat
+}
+
+export function reminderFromSuggestion(suggestion: SuggestedReminder, today = new Date()): Omit<Reminder, 'id'> {
+  return {
+    petId: suggestion.petId,
+    type: suggestion.type,
+    title: suggestion.title,
+    dueDate: toIsoDate(addDays(today, suggestion.inDays)),
+    repeat: suggestion.repeat,
+  }
+}
 
 export type PastConsultation = {
   id: string
@@ -298,6 +326,9 @@ export type PastConsultation = {
   status?: 'cancelled-refunded' | 'cancelled'
   // Amount refunded, for 'cancelled-refunded'
   refund?: number
+  suggestedReminders?: SuggestedReminder[]
+  // Ids of suggestions already added to reminders
+  addedSuggestionIds?: string[]
 }
 
 export function consultationStatusLabel(consultation: PastConsultation): string | null {
@@ -329,6 +360,11 @@ function seedPastConsultations(today = new Date()): PastConsultation[] {
         { label: 'PDSA: Urine problems in cats', url: 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/symptoms/urine-problems-in-cats' },
         { label: 'Cats Protection: Urinary problems', url: 'https://cats.org.uk/help-and-advice/health/urinary-problems' },
       ],
+      suggestedReminders: [
+        { id: 's-milo-litter', petId: 'milo', type: 'other', title: "Replace Milo's litter", inDays: 3, repeat: 'weekly' },
+        { id: 's-milo-vet', petId: 'milo', type: 'check-up', title: 'Vet appointment for Milo', inDays: 2, repeat: 'none' },
+      ],
+      addedSuggestionIds: ['s-milo-litter'],
     },
     {
       id: 'consult-bella-weight',
@@ -349,6 +385,11 @@ function seedPastConsultations(today = new Date()): PastConsultation[] {
         { label: 'PDSA: Obesity in dogs', url: 'https://pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/obesity-in-dogs' },
         { label: 'PDSA: Arthritis in dogs', url: 'https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/arthritis-in-dogs' },
       ],
+      suggestedReminders: [
+        { id: 's-bella-weigh', petId: 'bella', type: 'other', title: 'Weigh Bella', inDays: 12, repeat: 'every-4-weeks' },
+        { id: 's-bella-clinic', petId: 'bella', type: 'check-up', title: 'Ask the vet about a weight clinic', inDays: 7, repeat: 'none' },
+      ],
+      addedSuggestionIds: ['s-bella-weigh'],
     },
   ]
 }
@@ -356,7 +397,7 @@ function seedPastConsultations(today = new Date()): PastConsultation[] {
 // ─── Storage ──────────────────────────────────────────────────────────────────
 
 // Bump when the seed data changes, so testers with older saved state get the new seeds
-export const CLIENT_SEED_VERSION = '2'
+export const CLIENT_SEED_VERSION = '3'
 const SEED_VERSION_KEY = 'specialist.client.seedVersion'
 
 // Clears everything the client demo saves (its keys, and the flow's completion flag), and
@@ -385,6 +426,8 @@ export function seedOnePetDemo() {
 }
 
 const STORAGE_KEYS = {
+  favourites: 'specialist.client.favourites',
+  ownerPhoto: 'specialist.client.ownerPhoto',
   pets: 'specialist.client.pets',
   activePet: 'specialist.client.activePet',
   reminders: 'specialist.client.reminders',
@@ -473,4 +516,30 @@ export function loadTab<T extends string>(allowed: readonly T[], fallback: T): T
 
 export function saveTab(tab: string) {
   localStorage.setItem(STORAGE_KEYS.tab, tab)
+}
+
+// ─── Favourite experts and the owner's photo ──────────────────────────────────
+
+// Expert names. Favourites are offered the owner's requests first, within the chosen level.
+export function loadFavourites(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.favourites) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function saveFavourites(names: string[]) {
+  localStorage.setItem(STORAGE_KEYS.favourites, JSON.stringify(names))
+}
+
+// A small JPEG data URL, or '' for initials
+export function loadOwnerPhoto(): string {
+  return localStorage.getItem(STORAGE_KEYS.ownerPhoto) ?? ''
+}
+
+export function saveOwnerPhoto(photo: string) {
+  if (photo) localStorage.setItem(STORAGE_KEYS.ownerPhoto, photo)
+  else localStorage.removeItem(STORAGE_KEYS.ownerPhoto)
 }

@@ -3,14 +3,19 @@ import { tiers } from '../../data/tiers'
 import { consultationStatusLabel, formatShortDate, type PastConsultation, type PetProfile } from '../../data/household'
 import { SectionLabel } from './ClientAtoms'
 import PetAvatar from './PetAvatar'
+import SuggestedReminders from './SuggestedReminders'
 
 // Read-only record of a finished consultation
 export default function ConsultationDetailScreen({
   consultation,
   pets,
+  onAddSuggestedReminder,
+  onViewExpert,
 }: {
   consultation: PastConsultation
   pets: PetProfile[]
+  onAddSuggestedReminder: (suggestionId: string) => void
+  onViewExpert: (name: string) => void
 }) {
   const about = pets.filter((pet) => consultation.petIds.includes(pet.id))
   const tier = tiers[consultation.tierId]
@@ -28,7 +33,13 @@ export default function ConsultationDetailScreen({
       <div className="rounded-3xl p-4 mb-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
         <div className="flex items-center justify-between gap-3 py-1">
           <span className="text-[12px] text-[var(--color-slate-400)]">Expert</span>
-          <span className="text-[12px] font-semibold text-right text-[var(--color-slate-100)]">{consultation.expertName}</span>
+          <button
+            type="button"
+            onClick={() => onViewExpert(consultation.expertName)}
+            className="min-h-10 text-[12px] font-semibold text-right underline underline-offset-2 text-[var(--color-slate-100)]"
+          >
+            {consultation.expertName}
+          </button>
         </div>
         {tier && (
           <div className="flex items-center justify-between gap-3 py-1">
@@ -75,6 +86,8 @@ export default function ConsultationDetailScreen({
               </div>
             ))}
           </div>
+
+          <SuggestedReminders consultation={consultation} pets={pets} onAdd={onAddSuggestedReminder} />
         </>
       )}
 

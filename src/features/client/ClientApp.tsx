@@ -10,6 +10,13 @@ import {
   loadReminders,
   loadTab,
   nextDueDate,
+  doneCopy,
+  toIsoDate,
+  reminderFromSuggestion,
+  loadFavourites,
+  loadOwnerPhoto,
+  saveFavourites,
+  saveOwnerPhoto,
   saveActivePet,
   saveConsultations,
   savePets,
@@ -42,6 +49,7 @@ import { AccentBtn, EmergencyCard, Sheet } from './ClientAtoms'
 import AccountScreen from './AccountScreen'
 import ConsultationDetailScreen from './ConsultationDetailScreen'
 import ConsultationsScreen from './ConsultationsScreen'
+import ExpertProfileScreen from './ExpertProfileScreen'
 import HomeScreen from './HomeScreen'
 import { readOngoingConsultation } from './ongoingConsultation'
 import { avatarToneCount } from './PetAvatar'
@@ -73,9 +81,10 @@ type View =
   | { kind: 'consultation'; id: string }
   | { kind: 'post'; id: string }
   | { kind: 'ask-community' }
+  | { kind: 'expert'; name: string }
 
 // Views that keep the tab bar visible; forms and the emergency card take the whole screen
-const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders', 'consultation', 'post']
+const VIEWS_WITH_TABS: View['kind'][] = ['pet', 'reminders', 'consultation', 'post', 'expert']
 
 const FLOW_OPEN_KEY = 'specialist.client.flowOpen'
 
@@ -93,6 +102,8 @@ export default function ClientApp() {
   const [pets, setPets] = useState<PetProfile[]>(loadPets)
   const [reminders, setReminders] = useState<Reminder[]>(loadReminders)
   const [activePet, setActivePet] = useState<ActivePet>(loadActivePet)
+  const [favourites, setFavourites] = useState<string[]>(loadFavourites)
+  const [ownerPhoto, setOwnerPhoto] = useState(loadOwnerPhoto)
   const [consultations, setConsultations] = useState<PastConsultation[]>(loadConsultations)
   // Open on load means the user was mid-flow when they left, so the flow restores its screen
   const [flowOpen, setFlowOpen] = useState(() => localStorage.getItem(FLOW_OPEN_KEY) === 'true')
@@ -117,6 +128,8 @@ export default function ClientApp() {
   useEffect(() => saveOwnQuestions(ownQuestions), [ownQuestions])
   useEffect(() => saveHelpful(helpful), [helpful])
   useEffect(() => saveOwnReplies(ownReplies), [ownReplies])
+  useEffect(() => saveFavourites(favourites), [favourites])
+  useEffect(() => saveOwnerPhoto(ownerPhoto), [ownerPhoto])
 
   useEffect(() => {
     if (!toast) return
@@ -184,10 +197,20 @@ export default function ClientApp() {
     setTab(toTab)
   }
 
-  function saveConsultation(consultation: PastConsultation, followUps: Omit<Reminder, 'id'>[]) {
+  function saveConsultation(consultation: PastConsultation) {
     setConsultations((current) => [consultation, ...current])
-    const stamp = Date.now()
-    setReminders((current) => [...current, ...followUps.map((reminder, i) => ({ ...reminder, id: `r-${stamp}-${i}` }))])
+  }
+
+  // Adds one of a consultation's suggested reminders, once
+  function addSuggestedReminder(consultationId: string, suggestionId: string) {
+    const consultation = consultations.find((c) => c.id === consultationId)
+    const suggestion = consultation?.suggestedReminders?.find((s) => s.id === suggestionId)
+    if (!consultation || !suggestion || consultation.addedSuggestionIds?.includes(suggestionId)) return
+    setReminders((current) => [...current, { ...reminderFromSuggestion(suggestion), id: `r-${Date.now()}` }])
+    setConsultations((current) =>
+      current.map((c) => (c.id === consultationId ? { ...c, addedSuggestionIds: [...(c.addedSuggestionIds ?? []), suggestionId] } : c)),
+    )
+    setToast('Added to reminders')
   }
 
   function postQuestion(question: Omit<OwnQuestion, 'id' | 'postedAt'>) {
@@ -215,6 +238,14 @@ export default function ClientApp() {
     setToast('Reply deleted')
   }
 
+  function toggleFavourite(name: string) {
+    const adding = !favourites.includes(name)
+    setFavourites((current) => (adding ? [...current, name] : current.filter((n) => n !== name)))
+    setToast(adding ? 'Added to favourites' : 'Removed from favourites')
+  }
+
+  const viewExpert = (name: string) => push({ kind: 'expert', name })
+
   function toggleHelpful(answerId: string) {
     setHelpful((current) => (current.includes(answerId) ? current.filter((id) => id !== answerId) : [...current, answerId]))
   }
@@ -223,17 +254,20 @@ export default function ClientApp() {
     const reminder = reminders.find((r) => r.id === id)
     if (!reminder) return
     if (reminder.repeat === 'none') {
-      setReminders((current) => current.map((r) => (r.id === id ? { ...r, done: true } : r)))
+      setReminders((current) => current.map((r) => (r.id === id ? { ...r, done: true, doneAt: toIsoDate(new Date()) } : r)))
       setToast(`${reminder.title} marked done`)
       return
     }
+    // A repeating reminder leaves a done copy (for the Done list) and rolls forward
     const next = nextDueDate(reminder)
-    setReminders((current) => current.map((r) => (r.id === id ? { ...r, dueDate: next } : r)))
+    setReminders((current) => [...current.map((r) => (r.id === id ? { ...r, dueDate: next } : r)), doneCopy(reminder)])
     setToast(`Done. Next due ${formatShortDate(next)}`)
   }
 
-  function addReminder(reminder: Omit<Reminder, 'id'>) {
-    setReminders((current) => [...current, { ...reminder, id: `r-${Date.now()}` }])
+  // One reminder per pet chosen
+  function addReminders(added: Omit<Reminder, 'id'>[]) {
+    const stamp = Date.now()
+    setReminders((current) => [...current, ...added.map((reminder, i) => ({ ...reminder, id: `r-${stamp}-${i}` }))])
     pop()
   }
 
@@ -263,6 +297,10 @@ export default function ClientApp() {
         onExit={() => closeFlow('home')}
         onShowConsultations={() => closeFlow('consultations')}
         onConsultationSaved={saveConsultation}
+        consultations={consultations}
+        onAddSuggestedReminder={addSuggestedReminder}
+        favourites={favourites}
+        onToggleFavourite={toggleFavourite}
         onCallCancelled={(record, message) => {
           setConsultations((current) => [record, ...current])
           closeFlow('consultations')
@@ -296,12 +334,19 @@ export default function ClientApp() {
       <ReminderFormScreen
         pets={pets}
         defaultPetId={resolvedActivePet === 'all' ? pets[0]?.id ?? '' : resolvedActivePet}
-        onSave={addReminder}
+        onSave={addReminders}
       />
     )
   } else if (view?.kind === 'consultation') {
     const consultation = consultations.find((c) => c.id === view.id)
-    content = consultation ? <ConsultationDetailScreen consultation={consultation} pets={pets} /> : null
+    content = consultation ? (
+      <ConsultationDetailScreen
+        consultation={consultation}
+        pets={pets}
+        onAddSuggestedReminder={(suggestionId) => addSuggestedReminder(consultation.id, suggestionId)}
+        onViewExpert={viewExpert}
+      />
+    ) : null
   } else if (view?.kind === 'post') {
     const item = feed.find((i) => i.post.id === view.id)
     content = item ? (
@@ -313,8 +358,20 @@ export default function ClientApp() {
         onDeleteReply={deleteReply}
         onAskExpert={askExpert}
         onDelete={item.own ? () => deleteQuestion(item.post.id) : undefined}
+        onViewExpert={viewExpert}
+        ownerPhoto={ownerPhoto}
       />
     ) : null
+  } else if (view?.kind === 'expert') {
+    content = (
+      <ExpertProfileScreen
+        name={view.name}
+        favourite={favourites.includes(view.name)}
+        onToggleFavourite={() => toggleFavourite(view.name)}
+        answered={feed.filter((item) => item.post.answers.some((answer) => answer.expertName === view.name))}
+        onOpenPost={(id) => push({ kind: 'post', id })}
+      />
+    )
   } else if (view?.kind === 'ask-community') {
     content = (
       <AskCommunityScreen
@@ -352,6 +409,10 @@ export default function ClientApp() {
         onViewPet={(petId) => push({ kind: 'pet', petId })}
         onAddPet={() => push({ kind: 'pet-form' })}
         onHelp={() => navigate(CLIENT_FAQ)}
+        photo={ownerPhoto}
+        onPhotoChange={setOwnerPhoto}
+        favourites={favourites}
+        onViewExpert={viewExpert}
       />
     )
   } else {

@@ -8,7 +8,8 @@ import {
   type ReminderRepeat,
   type ReminderType,
 } from '../../data/household'
-import { AccentBtn, Chip, ChipGroup, TextField } from './ClientAtoms'
+import { AccentBtn, AvatarChoice, Chip, ChipGroup, TextField } from './ClientAtoms'
+import PetAvatar from './PetAvatar'
 
 export default function ReminderFormScreen({
   pets,
@@ -17,9 +18,10 @@ export default function ReminderFormScreen({
 }: {
   pets: PetProfile[]
   defaultPetId: string
-  onSave: (reminder: Omit<Reminder, 'id'>) => void
+  // One reminder per pet chosen
+  onSave: (reminders: Omit<Reminder, 'id'>[]) => void
 }) {
-  const [petId, setPetId] = useState(defaultPetId)
+  const [petIds, setPetIds] = useState<string[]>(defaultPetId ? [defaultPetId] : [])
   const [type, setType] = useState<ReminderType>('flea-tick')
   const [title, setTitle] = useState(reminderTypes.find((t) => t.id === 'flea-tick')?.defaultTitle ?? '')
   // Once the title is typed by hand, changing the type no longer replaces it
@@ -27,7 +29,12 @@ export default function ReminderFormScreen({
   const [dueDate, setDueDate] = useState(() => toIsoDate(new Date()))
   const [repeat, setRepeat] = useState<ReminderRepeat>('none')
 
-  const ready = title.trim().length > 0 && dueDate !== '' && pets.some((p) => p.id === petId)
+  const chosen = pets.filter((p) => petIds.includes(p.id))
+  const ready = title.trim().length > 0 && dueDate !== '' && chosen.length > 0
+
+  function togglePet(id: string) {
+    setPetIds((current) => (current.includes(id) ? current.filter((p) => p !== id) : [...current, id]))
+  }
 
   function chooseType(next: ReminderType) {
     setType(next)
@@ -45,11 +52,18 @@ export default function ReminderFormScreen({
 
       <div className="space-y-5 mb-6">
         {pets.length > 1 && (
-          <ChipGroup label="Pet">
-            {pets.map((pet) => (
-              <Chip key={pet.id} label={pet.name} selected={petId === pet.id} onClick={() => setPetId(pet.id)} />
-            ))}
-          </ChipGroup>
+          <div role="group" aria-label="Pets (pick one or more)">
+            <p className="text-[13px] font-medium mb-2 text-[var(--color-slate-200)]">
+              Pets<span className="text-[var(--color-slate-400)]"> (pick one or more)</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {pets.map((pet) => (
+                <AvatarChoice key={pet.id} label={pet.name} selected={petIds.includes(pet.id)} onClick={() => togglePet(pet.id)}>
+                  <PetAvatar pet={pet} size="sm" decorative />
+                </AvatarChoice>
+              ))}
+            </div>
+          </div>
         )}
 
         <ChipGroup label="Type">
@@ -75,11 +89,11 @@ export default function ReminderFormScreen({
       </div>
 
       <AccentBtn
-        onClick={() => ready && onSave({ petId, type, title: title.trim(), dueDate, repeat })}
+        onClick={() => ready && onSave(chosen.map((pet) => ({ petId: pet.id, type, title: title.trim(), dueDate, repeat })))}
         disabled={!ready}
         className="mt-auto"
       >
-        Save reminder
+        {chosen.length > 1 ? `Save ${chosen.length} reminders` : 'Save reminder'}
       </AccentBtn>
     </div>
   )

@@ -21,8 +21,13 @@ export default function RemindersScreen({
   const sections: { label: string; items: Reminder[] }[] = [
     { label: 'Overdue', items: visible.filter((r) => isOverdue(r)) },
     { label: 'Upcoming', items: visible.filter((r) => !r.done && !isOverdue(r)) },
-    // Most recently due first
-    { label: 'Done', items: visible.filter((r) => r.done).reverse() },
+    // Most recently done first
+    {
+      label: 'Done',
+      items: visible
+        .filter((r) => r.done)
+        .sort((a, b) => (b.doneAt ?? b.dueDate).localeCompare(a.doneAt ?? a.dueDate)),
+    },
   ]
   const petById = (id: string) => pets.find((p) => p.id === id)
 

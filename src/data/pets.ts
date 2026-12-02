@@ -276,7 +276,7 @@ export type PetContext = {
   matchingDescription: string
   consultationSummary: string
   nextSteps: string[]
-  // One follow-up reminder per profile pet, saved when the consultation completes
+  // One suggested reminder per profile pet, offered when the consultation completes
   followUps: { petId: string; title: string; inDays: number }[]
 }
 
@@ -304,12 +304,14 @@ export function buildPetContext(input: {
   details: PetDetails
   text: string
   matchIndex?: number
+  // Favourite expert names: offered the request first within the chosen level
+  favourites?: string[]
   // Profile pets the consultation is about. Empty or absent means "another pet" (species only).
   pets?: ConsultPet[]
 }): PetContext {
   const species = speciesOptions.find((s) => s.id === input.speciesId) ?? speciesOptions[0]
   const topicLabels = topicsFor(input.topicIds).map((t) => t.label.toLowerCase())
-  const experts = expertsByTier[input.tierId]
+  const experts = withFavouritesFirst(expertsByTier[input.tierId], input.favourites ?? [])
   const expert = experts[(input.matchIndex ?? 0) % experts.length]
   const tier = tiers[input.tierId]
   const topicPhrase = topicLabels.length > 0 ? joinWords(topicLabels) : 'general care'
@@ -363,4 +365,18 @@ export function buildPetContext(input: {
     ],
     followUps: pets.map((pet) => ({ petId: pet.id, title: `Check how ${pet.name} is doing`, inDays: 14 })),
   }
+}
+
+// An expert and their level, by name (for profiles opened from Community or past consultations)
+export function findExpertWithTier(name: string): { expert: PetExpert; tierId: ExpertTierId } | undefined {
+  for (const [tierId, experts] of Object.entries(expertsByTier) as [ExpertTierId, PetExpert[]][]) {
+    const expert = experts.find((e) => e.name === name)
+    if (expert) return { expert, tierId }
+  }
+  return undefined
+}
+
+// Favourites first, keeping the usual order otherwise, so matching offers them the request first
+export function withFavouritesFirst(experts: PetExpert[], favourites: string[]): PetExpert[] {
+  return [...experts.filter((e) => favourites.includes(e.name)), ...experts.filter((e) => !favourites.includes(e.name))]
 }

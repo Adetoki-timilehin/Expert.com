@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import AppShell from '../../components/layout/AppShell'
 import FeedbackPrompt from '../../components/feedback/FeedbackPrompt'
 import { AccentBtn, AvatarChoice, Chip, EmergencyCard, ExpertPhoto, Sheet, TierBadge } from './ClientAtoms'
 import PetAvatar from './PetAvatar'
 import PetStrip from './PetStrip'
+import SuggestedReminders from './SuggestedReminders'
+import ExpertProfileScreen from './ExpertProfileScreen'
 import { PawIcon } from './PetSwitcher'
 import {
   formatShortDate,
@@ -12,7 +14,6 @@ import {
   type ActivePet,
   type PastConsultation,
   type PetProfile,
-  type Reminder,
 } from '../../data/household'
 import {
   buildPetContext,
@@ -103,9 +104,6 @@ function readCallSlots(): BookedSlot[] {
   } catch { return [] }
 }
 
-// A follow-up reminder added when a consultation completes, kept so the completion screen
-// can still say what was added after a reload
-type FollowUpNote = { petName: string; title: string; dueDate: string }
 
 type ClientDemoProps = {
   // Leaves the consultation flow (the app's Home). Without it, Home goes to the flow's landing.
@@ -117,7 +115,14 @@ type ClientDemoProps = {
   // Preselected on a fresh start ('all' preselects nothing)
   activePet?: ActivePet
   // Called once when a chat or call completes. The caller owns household state and saves both.
-  onConsultationSaved?: (consultation: PastConsultation, followUps: Omit<Reminder, 'id'>[]) => void
+  onConsultationSaved?: (consultation: PastConsultation) => void
+  // Saved consultations, so the completion screen can offer the suggested reminders
+  consultations?: PastConsultation[]
+  // Adds one of a saved consultation's suggested reminders
+  onAddSuggestedReminder?: (consultationId: string, suggestionId: string) => void
+  // Favourite expert names: offered new requests first. Tapping an expert opens their profile.
+  favourites?: string[]
+  onToggleFavourite?: (name: string) => void
   // A booked call was cancelled: the caller saves the record, leaves the flow and shows `message`
   onCallCancelled?: (record: PastConsultation, message: string) => void
   // Replaces the flow's own History screen (the app's Consultations tab)
@@ -134,6 +139,10 @@ export default function ClientDemo({
   pets = [],
   activePet = 'all',
   onConsultationSaved,
+  consultations = [],
+  onAddSuggestedReminder,
+  favourites = [],
+  onToggleFavourite,
   onCallCancelled,
   onShowConsultations,
   resumeScreen,
@@ -160,7 +169,14 @@ export default function ClientDemo({
   const [petIds, setPetIds] = useState<string[]>(() => readJson<string[]>('specialist.client.consultPets', []))
   // On a fresh start the landing ignores the last request and preselects the active pet
   const [landingFresh, setLandingFresh] = useState(fresh)
-  const [followUpNotes, setFollowUpNotes] = useState<FollowUpNote[]>(() => readJson<FollowUpNote[]>('specialist.client.followUpNotes', []))
+  // Favourites as they were when this request started, so favouriting someone mid-consultation
+  // doesn't swap the expert already matched
+  const [matchFavourites, setMatchFavourites] = useState<string[]>(() => readJson<string[]>('specialist.client.matchFavourites', favourites))
+  // An expert profile opened from this flow, shown over the current screen
+  const [viewingExpert, setViewingExpert] = useState<string | null>(null)
+
+  // The consultation just completed, so its screen can offer the suggested reminders after a reload
+  const [completedId, setCompletedId] = useState<string | null>(() => localStorage.getItem('specialist.client.completedConsultId'))
   const [speciesId, setSpeciesId] = useState<SpeciesId | null>(getInitialSpecies)
   const [topicIds, setTopicIds] = useState<TopicId[]>(getInitialTopics)
   const [details, setDetails] = useState<PetDetails>(() => readJson<PetDetails>('specialist.client.details', {}))
@@ -205,6 +221,10 @@ export default function ClientDemo({
   const selectedPets = pets.filter((pet) => petIds.includes(pet.id))
   // Mixed species: the first selected pet decides matching
   const effectiveSpecies: SpeciesId = selectedPets[0]?.speciesId ?? speciesId ?? 'dog'
+  useEffect(() => {
+    localStorage.setItem('specialist.client.matchFavourites', JSON.stringify(matchFavourites))
+  }, [matchFavourites])
+
   const consult = buildPetContext({
     speciesId: effectiveSpecies,
     pets: selectedPets,
@@ -213,7 +233,16 @@ export default function ClientDemo({
     details,
     text: requestText,
     matchIndex,
+    favourites: matchFavourites,
   })
+  const completedConsultation = consultations.find((c) => c.id === completedId)
+  const completedSuggestions = completedConsultation && onAddSuggestedReminder ? (
+    <SuggestedReminders
+      consultation={completedConsultation}
+      pets={pets}
+      onAdd={(suggestionId) => onAddSuggestedReminder(completedConsultation.id, suggestionId)}
+    />
+  ) : null
 
   // Not saved while a fresh landing is showing: until the new request starts (its onNext),
   // the saved state still belongs to any ongoing consultation
@@ -234,8 +263,9 @@ export default function ClientDemo({
   }, [petIds])
 
   useEffect(() => {
-    localStorage.setItem('specialist.client.followUpNotes', JSON.stringify(followUpNotes))
-  }, [followUpNotes])
+    if (completedId) localStorage.setItem('specialist.client.completedConsultId', completedId)
+    else localStorage.removeItem('specialist.client.completedConsultId')
+  }, [completedId])
 
   useEffect(() => {
     localStorage.setItem('specialist.client.chatReturn', chatReturnScreen)
@@ -311,35 +341,31 @@ export default function ClientDemo({
     }
   }
 
-  // Saves the finished consultation and its follow-up reminders (through the caller)
+  // Saves the finished consultation (through the caller) with the expert's suggested reminders
   function saveCompleted(completedFormat: ConsultFormat) {
-    const followUps = consult.followUps.map((followUp) => ({
-      petId: followUp.petId,
-      type: 'other' as const,
-      title: followUp.title,
-      dueDate: isoDateFromToday(followUp.inDays),
-      repeat: 'none' as const,
-    }))
-    onConsultationSaved?.(
-      {
-        id: `consult-${Date.now()}`,
-        petIds: selectedPets.map((pet) => pet.id),
-        title: consult.title,
-        date: toIsoDate(new Date()),
-        expertName: consult.expert.name,
-        tierId: selectedTierId,
-        format: completedFormat,
-        summary: consult.consultationSummary,
-        nextSteps: consult.nextSteps,
-      },
-      followUps,
-    )
+    const id = `consult-${Date.now()}`
+    onConsultationSaved?.({
+      id,
+      petIds: selectedPets.map((pet) => pet.id),
+      title: consult.title,
+      date: toIsoDate(new Date()),
+      expertName: consult.expert.name,
+      tierId: selectedTierId,
+      format: completedFormat,
+      summary: consult.consultationSummary,
+      nextSteps: consult.nextSteps,
+      suggestedReminders: consult.followUps.map((followUp, i) => ({
+        id: `${id}-s${i}`,
+        petId: followUp.petId,
+        type: 'check-up' as const,
+        title: followUp.title,
+        inDays: followUp.inDays,
+        repeat: 'none' as const,
+      })),
+      addedSuggestionIds: [],
+    })
     localStorage.removeItem('specialist.client.chatStarted')
-    setFollowUpNotes(
-      onConsultationSaved
-        ? followUps.map((f) => ({ petName: pets.find((p) => p.id === f.petId)?.name ?? '', title: f.title, dueDate: f.dueDate }))
-        : [],
-    )
+    setCompletedId(onConsultationSaved ? id : null)
   }
 
   // No rescheduling in the demo: cancel (refunded until 24 hours before) and book again
@@ -372,8 +398,16 @@ export default function ClientDemo({
   const defaultPetIds = activePet !== 'all' && pets.some((p) => p.id === activePet) ? [activePet] : []
 
   return (
-    <AppShell onBack={goBack} onHome={goHome} helpPath="/faq?for=client">
+    <AppShell onBack={viewingExpert ? () => setViewingExpert(null) : goBack} onHome={goHome} helpPath="/faq?for=client">
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {viewingExpert ? (
+          <ExpertProfileScreen
+            name={viewingExpert}
+            favourite={favourites.includes(viewingExpert)}
+            onToggleFavourite={() => onToggleFavourite?.(viewingExpert)}
+          />
+        ) : (
+        <>
         {screen === 'landing' && (
           <LandingScreen
             pets={pets}
@@ -383,9 +417,10 @@ export default function ClientDemo({
             onHistory={showHistory}
             onNext={(nextSpecies, nextTopics, nextPetIds) => {
               setLandingFresh(false)
+              setMatchFavourites(favourites)
               // One consultation at a time: a new request replaces any ongoing one
               setCallSlots([])
-              setFollowUpNotes([])
+              setCompletedId(null)
               localStorage.removeItem('specialist.client.chatStarted')
               setPetIds(nextPetIds)
               setSpeciesId(nextSpecies)
@@ -443,6 +478,8 @@ export default function ClientDemo({
         {screen === 'match' && (
           <MatchConfirmationScreen
             consult={consult}
+            isFavourite={favourites.includes(consult.expert.name)}
+            onViewExpert={onToggleFavourite ? () => setViewingExpert(consult.expert.name) : undefined}
             tierId={selectedTierId}
             format={format}
             onRematch={() => {
@@ -541,7 +578,7 @@ export default function ClientDemo({
         {screen === 'call-complete' && (
           <CallCompleteScreen
             consult={consult}
-            followUpNotes={followUpNotes}
+            suggestions={completedSuggestions}
             onHistory={showHistory}
             onHome={goHome}
           />
@@ -549,7 +586,8 @@ export default function ClientDemo({
         {screen === 'complete' && (
           <ConsultationCompleteScreen
             consult={consult}
-            followUpNotes={followUpNotes}
+            onViewExpert={onToggleFavourite ? () => setViewingExpert(consult.expert.name) : undefined}
+            suggestions={completedSuggestions}
             tierId={selectedTierId}
             onHistory={showHistory}
             onHome={startFresh}
@@ -572,6 +610,8 @@ export default function ClientDemo({
             onViewCall={(slotId) => { setActiveSlotId(slotId); setScreen('call-upcoming') }}
             onNewRequest={startFresh}
           />
+        )}
+        </>
         )}
       </div>
     </AppShell>
@@ -1292,7 +1332,6 @@ function ReviewScreen({
             consult.includedExpert,
             activeFormat === 'call' ? 'A 30-minute call at a time that suits you' : 'Secure, encrypted one-to-one chat session',
             'Written record of advice sent to your email',
-            'Free follow-up within 24 hours if needed',
           ].map((item) => (
             <div key={item} className="flex items-start gap-2.5">
               <div
@@ -1430,6 +1469,8 @@ function MatchingScreen({
 
 function MatchConfirmationScreen({
   consult,
+  isFavourite,
+  onViewExpert,
   tierId,
   format,
   onRematch,
@@ -1437,6 +1478,9 @@ function MatchConfirmationScreen({
   onScheduleCall,
 }: {
   consult: PetContext
+  isFavourite: boolean
+  // Opens the expert's full profile (absent when the flow runs on its own)
+  onViewExpert?: () => void
   tierId: ExpertTierId
   format: ConsultFormat
   onRematch: () => void
@@ -1470,6 +1514,9 @@ function MatchConfirmationScreen({
             </span>
           </div>
           <div className="min-w-0">
+            {isFavourite && (
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-accent-text)]">One of your favourites</p>
+            )}
             <h2 className="text-[17px] font-semibold truncate text-[var(--color-slate-100)]">{expert.name}</h2>
             <div className="flex items-center gap-2 mb-1">
               <p className="text-[12px] text-[var(--color-slate-400)]">{expert.title}</p>
@@ -1478,6 +1525,11 @@ function MatchConfirmationScreen({
             <p className="text-[11px] font-medium text-[var(--color-accent-text)]">
               {expert.rating} · {expert.reviewCount}
             </p>
+            {onViewExpert && (
+              <button type="button" onClick={onViewExpert} className="min-h-10 text-[12px] font-semibold text-[var(--color-accent-text)]">
+                View full profile ›
+              </button>
+            )}
           </div>
         </div>
 
@@ -1817,13 +1869,16 @@ function ChatScreen({
 
 function ConsultationCompleteScreen({
   consult,
-  followUpNotes,
+  onViewExpert,
+  suggestions,
   tierId,
   onHistory,
   onHome,
 }: {
   consult: PetContext
-  followUpNotes: FollowUpNote[]
+  onViewExpert?: () => void
+  // The suggested reminders block, already built by the caller (null when there are none)
+  suggestions: ReactNode
   tierId: ExpertTierId
   onHistory: () => void
   onHome: () => void
@@ -1851,7 +1906,13 @@ function ConsultationCompleteScreen({
         <div className="flex items-center gap-3 mb-4 pb-4 border-b border-[var(--color-slate-700)]">
           <ExpertPhoto expert={expert} className="w-10 h-10 rounded-xl object-cover"/>
           <div>
-            <p className="text-[13px] font-semibold text-[var(--color-slate-100)]">{expert.name}</p>
+            {onViewExpert ? (
+              <button type="button" onClick={onViewExpert} className="text-[13px] font-semibold underline underline-offset-2 text-[var(--color-slate-100)]">
+                {expert.name}
+              </button>
+            ) : (
+              <p className="text-[13px] font-semibold text-[var(--color-slate-100)]">{expert.name}</p>
+            )}
             <div className="flex items-center gap-2">
               <p className="text-[10px] text-[var(--color-slate-400)]">{expert.title}</p>
               <TierBadge tierId={tierId} />
@@ -1880,7 +1941,7 @@ function ConsultationCompleteScreen({
         </div>
       </div>
 
-      <FollowUpConfirmation notes={followUpNotes} />
+      {suggestions}
 
       {/* Receipt */}
       <div className="rounded-2xl p-4 mb-4 border border-[var(--color-slate-700)]" style={{ background: 'var(--color-slate-900)' }}>
@@ -1901,13 +1962,6 @@ function ConsultationCompleteScreen({
         </div>
       </div>
 
-      <div className="rounded-2xl px-4 py-3.5 mb-4 flex items-center justify-between border border-[var(--color-slate-700)]">
-        <div>
-          <p className="text-[12px] font-semibold text-[var(--color-slate-100)]">Follow-up available</p>
-          <p className="text-[10px] text-[var(--color-slate-400)]">Message {expert.firstName} within 24 hours</p>
-        </div>
-        <span className="text-[11px] font-semibold text-[var(--color-accent-text)]">Included</span>
-      </div>
 
       <a
         href="https://tally.so/r/yXPWe6"
@@ -1930,25 +1984,6 @@ function ConsultationCompleteScreen({
       >
         Start a new request
       </button>
-    </div>
-  )
-}
-
-// "Added to Bella's reminders: Check how Bella is doing · 11 Dec"
-function FollowUpConfirmation({ notes }: { notes: FollowUpNote[] }) {
-  if (notes.length === 0) return null
-  return (
-    <div className="rounded-2xl px-4 py-3 mb-4 space-y-1.5 bg-[var(--color-accent-soft)]" role="status">
-      {notes.map((note) => (
-        <div key={note.petName + note.title} className="flex items-start gap-2">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className="flex-shrink-0 mt-0.5">
-            <path d="M2.5 6.5l2.5 2.5 4.5-5" stroke="var(--color-accent)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          <p className="text-[12px] leading-snug text-[var(--color-slate-200)]">
-            Added to {note.petName}'s reminders: <strong className="text-[var(--color-slate-100)]">{note.title}</strong> · {formatShortDate(note.dueDate)}
-          </p>
-        </div>
-      ))}
     </div>
   )
 }
@@ -2571,12 +2606,13 @@ function CallActiveScreen({
 
 function CallCompleteScreen({
   consult,
-  followUpNotes,
+  suggestions,
   onHistory,
   onHome,
 }: {
   consult: PetContext
-  followUpNotes: FollowUpNote[]
+  // The suggested reminders block, already built by the caller (null when there are none)
+  suggestions: ReactNode
   onHistory: () => void
   onHome: () => void
 }) {
@@ -2632,7 +2668,7 @@ function CallCompleteScreen({
         </div>
       </div>
 
-      <FollowUpConfirmation notes={followUpNotes} />
+      {suggestions}
 
       <AccentBtn onClick={onHistory} className="mb-3">
         View consultation history

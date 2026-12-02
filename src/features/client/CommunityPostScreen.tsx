@@ -24,16 +24,35 @@ function HelpfulButton({ count, marked, onToggle }: { count: number; marked: boo
 }
 
 // Another owner's experience: plainer than an expert answer, with no badge or sources
+// Your photo on your own replies; initials for other owners
+function OwnerAvatar({ reply, ownerPhoto }: { reply: OwnerReply; ownerPhoto: string }) {
+  if (reply.own && ownerPhoto) {
+    return <img src={ownerPhoto} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-[12px] font-semibold bg-[var(--color-slate-700)] text-[var(--color-slate-200)]"
+    >
+      {reply.authorFirstName[0]}
+    </span>
+  )
+}
+
 function OwnerReplyCard({
   reply,
   marked,
+  ownerPhoto,
   onToggleHelpful,
   onDelete,
+  onViewExpert,
 }: {
   reply: OwnerReply
   marked: boolean
+  ownerPhoto: string
   onToggleHelpful: () => void
   onDelete: () => void
+  onViewExpert: (name: string) => void
 }) {
   const endorser = reply.endorsedBy ? findExpert(reply.endorsedBy.expertName) : undefined
   return (
@@ -44,15 +63,25 @@ function OwnerReplyCard({
       {reply.endorsedBy && (
         <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
           {endorser && <ExpertPhoto expert={endorser} decorative className="w-5 h-5 rounded-full object-cover" />}
-          <span className="text-[11px] font-semibold text-[var(--color-accent-text)]">Endorsed by {reply.endorsedBy.expertName}</span>
+          <span className="text-[11px] font-semibold text-[var(--color-accent-text)]">
+            Endorsed by{' '}
+            <button type="button" onClick={() => onViewExpert(reply.endorsedBy!.expertName)} className="underline underline-offset-2">
+              {reply.endorsedBy.expertName}
+            </button>
+          </span>
           <TierBadge tierId={reply.endorsedBy.tierId} />
         </div>
       )}
-      <p className="text-[12px] font-semibold text-[var(--color-slate-100)]">
-        {reply.own ? 'You' : reply.authorFirstName}
-        {reply.authorContext && <span className="font-normal text-[var(--color-slate-400)]"> · {reply.authorContext}</span>}
-      </p>
-      <p className="text-[11px] mb-2 text-[var(--color-slate-400)]">{agoLabel(reply.postedAt)}</p>
+      <div className="flex items-center gap-2.5 mb-2">
+        <OwnerAvatar reply={reply} ownerPhoto={ownerPhoto} />
+        <div className="min-w-0">
+          <p className="text-[12px] font-semibold text-[var(--color-slate-100)]">
+            {reply.own ? 'You' : reply.authorFirstName}
+            {reply.authorContext && <span className="font-normal text-[var(--color-slate-400)]"> · {reply.authorContext}</span>}
+          </p>
+          <p className="text-[11px] text-[var(--color-slate-400)]">{agoLabel(reply.postedAt)}</p>
+        </div>
+      </div>
       <p className="text-[13px] leading-[1.6] text-[var(--color-slate-200)]">{reply.text}</p>
       {reply.own ? (
         <button type="button" onClick={onDelete} className="min-h-10 mt-2 text-[11px] font-semibold text-[var(--color-slate-400)]">
@@ -73,6 +102,8 @@ export default function CommunityPostScreen({
   onDeleteReply,
   onAskExpert,
   onDelete,
+  onViewExpert,
+  ownerPhoto,
 }: {
   item: FeedItem
   // Ids of answers and owner replies the owner marked helpful
@@ -83,6 +114,9 @@ export default function CommunityPostScreen({
   onAskExpert: () => void
   // Own questions only
   onDelete?: () => void
+  onViewExpert: (name: string) => void
+  // The owner's profile photo, shown on their replies ('' for initials)
+  ownerPhoto: string
 }) {
   const { post } = item
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -111,6 +145,8 @@ export default function CommunityPostScreen({
               marked={helpful.includes(reply.id)}
               onToggleHelpful={() => onToggleHelpful(reply.id)}
               onDelete={() => onDeleteReply(reply.id)}
+              ownerPhoto={ownerPhoto}
+              onViewExpert={onViewExpert}
             />
           ))}
         </div>
@@ -221,16 +257,25 @@ export default function CommunityPostScreen({
               const marked = helpful.includes(answer.id)
               return (
                 <article key={answer.id} className="rounded-3xl p-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
-                  <div className="flex items-center gap-3 mb-3">
+                  {/* Tapping the expert opens their full profile */}
+                  <button
+                    type="button"
+                    onClick={() => onViewExpert(answer.expertName)}
+                    aria-label={`${answer.expertName}, view profile`}
+                    className="w-full flex items-center gap-3 mb-3 text-left"
+                  >
                     {expert && <ExpertPhoto expert={expert} decorative className="w-10 h-10 rounded-full object-cover" />}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="text-[13px] font-semibold text-[var(--color-slate-100)]">{answer.expertName}</p>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[13px] font-semibold text-[var(--color-slate-100)]">{answer.expertName}</span>
                         <TierBadge tierId={answer.tierId} />
-                      </div>
-                      <p className="text-[11px] text-[var(--color-slate-400)]">{agoLabel(answer.answeredAt)}</p>
-                    </div>
-                  </div>
+                      </span>
+                      <span className="block text-[11px] text-[var(--color-slate-400)]">{agoLabel(answer.answeredAt)}</span>
+                    </span>
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="flex-shrink-0">
+                      <path d="M6 4l4 4-4 4" stroke="var(--color-slate-400)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                  </button>
                   <p className="text-[13px] leading-[1.65] text-[var(--color-slate-200)]">{answer.text}</p>
 
                   {answer.sources.length > 0 && (
