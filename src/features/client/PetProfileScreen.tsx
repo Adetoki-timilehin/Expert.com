@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { speciesOptions } from '../../data/pets'
+import { breedField, speciesOptions } from '../../data/pets'
 import { formatShortDate, petAge, petSexLabels, timeAgo, type PetProfile } from '../../data/household'
 import { SectionLabel } from './ClientAtoms'
 import PetAvatar from './PetAvatar'
@@ -12,13 +12,13 @@ export default function PetProfileScreen({ pet, onEdit }: { pet: PetProfile; onE
   const species = speciesOptions.find((s) => s.id === pet.speciesId)?.label ?? 'Pet'
   const details: { label: string; value: string }[] = [
     { label: 'Species', value: species },
-    { label: 'Breed', value: pet.breed || 'Not added' },
+    { label: breedField(pet.speciesId).label.replace('?', ''), value: pet.breed || 'Not added' },
     { label: 'Sex', value: petSexLabels[pet.sex] },
     { label: 'Age', value: `${petAge(pet)} (born ${formatShortDate(pet.birthDate)})` },
     { label: 'Weight', value: pet.weightKg ? `${pet.weightKg} kg` : 'Not added' },
     { label: 'Neutered', value: yesNo(pet.neutered) },
     { label: 'Microchipped', value: yesNo(pet.microchipped) },
-    ...(pet.indoor !== undefined ? [{ label: 'Lives', value: pet.indoor ? 'Indoors' : 'Indoors and out' }] : []),
+    ...(pet.indoor !== undefined ? [{ label: 'Lives', value: pet.indoor ? 'Indoors only' : 'Goes outside' }] : []),
   ]
 
   return (
@@ -52,7 +52,27 @@ export default function PetProfileScreen({ pet, onEdit }: { pet: PetProfile; onE
       <Card label="Health">
         <ListBlock title="Conditions" items={pet.conditions} empty="None recorded" />
         <ListBlock title="Medications" items={pet.medications} empty="None recorded" />
+        <ListBlock title="Allergies" items={pet.allergies ?? []} empty="None recorded" />
       </Card>
+
+      {(pet.diet || pet.insurer || pet.notes) && (
+        <Card label="More about them">
+          <div className="divide-y divide-[var(--color-slate-800)]">
+            {[
+              { label: 'Food', value: pet.diet },
+              { label: 'Insurance', value: pet.insurer },
+              { label: 'Notes', value: pet.notes },
+            ]
+              .filter((row) => row.value)
+              .map((row) => (
+                <div key={row.label} className="py-2.5">
+                  <p className="text-[11px] text-[var(--color-slate-400)]">{row.label}</p>
+                  <p className="text-[13px] mt-0.5 text-[var(--color-slate-100)]">{row.value}</p>
+                </div>
+              ))}
+          </div>
+        </Card>
+      )}
 
       <Card label="Vaccinations">
         {pet.vaccinations.length === 0 ? (

@@ -18,7 +18,6 @@ import {
   buildPetContext,
   eligibleTiersFor,
   intakeFields,
-  lowestPrice,
   recommendTierFor,
   scopeNotice,
   speciesOptions,
@@ -697,15 +696,15 @@ function LandingScreen({
             Who's this about?
           </p>
           <p className="text-[11px] mb-3" style={{ color: 'var(--color-slate-600)' }}>Pick one or more</p>
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-2">
             {pets.map((pet) => (
               <AvatarChoice key={pet.id} label={pet.name} selected={petIds.includes(pet.id)} onClick={() => togglePet(pet.id)}>
-                <PetAvatar pet={pet} decorative />
+                <PetAvatar pet={pet} size="sm" decorative />
               </AvatarChoice>
             ))}
             <AvatarChoice label="Another pet" selected={otherPet} onClick={chooseOtherPet}>
-              <span className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'var(--color-slate-800)' }}>
-                <PawIcon />
+              <span className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--color-slate-800)' }}>
+                <PawIcon size={14} />
               </span>
             </AvatarChoice>
           </div>
@@ -786,9 +785,6 @@ function LandingScreen({
         </svg>
       </AccentBtn>
 
-      <p className="text-center text-[11px] mt-3" style={{ color: 'var(--color-slate-600)' }}>
-        From £{lowestPrice()} · No subscription required
-      </p>
     </div>
   )
 }
@@ -1977,8 +1973,6 @@ function ConsultationHistoryScreen({
   onNewRequest: () => void
 }) {
   const expert = consult.expert
-  const tier = tiers[tierId]
-  const total = tier.price
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-8 animate-fade-in">
@@ -2024,9 +2018,6 @@ function ConsultationHistoryScreen({
           {complete ? 'Completed' : 'Active'}
         </span>
         <TierBadge tierId={tierId} size="md" />
-        <span className="rounded-full px-3 py-1.5 text-[11px] font-medium bg-[var(--color-slate-800)] text-[var(--color-slate-400)]">
-          £{total} consultation
-        </span>
       </div>
 
       <button
@@ -2048,7 +2039,7 @@ function ConsultationHistoryScreen({
           {complete ? consult.consultationSummary : `Your secure consultation with ${expert.firstName} is active.`}
         </span>
         <span className="flex items-center justify-between pt-3 border-t border-[var(--color-slate-700)]">
-          <span className="text-[10px] text-[var(--color-slate-600)]">Today · £{total.toFixed(2)}</span>
+          <span className="text-[10px] text-[var(--color-slate-600)]">Today</span>
           <span className="text-[11px] font-semibold text-[var(--color-accent-text)]">
             {complete ? 'View outcome' : 'Open chat'}
           </span>

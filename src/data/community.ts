@@ -29,7 +29,12 @@ export type OwnerReply = {
   text: string
   helpfulCount: number
   own?: boolean
+  // An expert (Verified or Senior only) vouching that this experience is sound to share
+  endorsedBy?: { expertName: string; tierId: EndorsingTierId }
 }
+
+// Only Verified and Senior experts can endorse owner replies
+export type EndorsingTierId = Extract<ExpertTierId, 'verified-professional' | 'senior-verified-professional'>
 
 export type CommunityPost = {
   id: string
@@ -63,7 +68,8 @@ export type OwnQuestion = {
   id: string
   title: string
   details: string
-  petId: string | null
+  // None, one or several of the owner's pets
+  petIds: string[]
   topics: TopicId[]
   postedAt: string
 }
@@ -110,6 +116,7 @@ function seedPosts(): CommunityPost[] {
           authorFirstName: 'Lucy',
           authorContext: 'Cockapoo owner',
           postedAt: hoursAgo(40),
+          endorsedBy: { expertName: 'Dr Sarah Okafor', tierId: 'verified-professional' },
           text: 'We had exactly this with ours. Moving the crate next to our bed for the first couple of weeks made a huge difference, then we moved it back to the kitchen bit by bit. It does get better!',
           helpfulCount: 18,
         },
@@ -212,6 +219,7 @@ function seedPosts(): CommunityPost[] {
           authorFirstName: 'Raj',
           authorContext: 'Cat owner',
           postedAt: hoursAgo(12),
+          endorsedBy: { expertName: 'Dr Maya Patel', tierId: 'senior-verified-professional' },
           text: 'Getting a urine sample from a cat felt impossible until our vet gave us special litter that doesn\'t soak anything up. Might be worth asking yours about it.',
           helpfulCount: 14,
         },
@@ -259,6 +267,7 @@ function seedPosts(): CommunityPost[] {
           authorFirstName: 'Jo',
           authorContext: 'Owner of a rescue German Shepherd',
           postedAt: hoursAgo(100),
+          endorsedBy: { expertName: 'Dr Maya Patel', tierId: 'senior-verified-professional' },
           text: 'I was in the same boat with my shepherd. Standing still every time he pulled felt silly at first, but after a few weeks of short, quiet walks he\'d got the idea. My shoulder thanks me!',
           helpfulCount: 16,
         },
@@ -367,6 +376,26 @@ export function findExpert(name: string): PetExpert | undefined {
   return Object.values(expertsByTier).flat().find((expert) => expert.name === name)
 }
 
+const TIER_RANK: Record<ExpertTierId, number> = {
+  'supervised-candidate': 0,
+  'academy-expert': 1,
+  'verified-professional': 2,
+  'senior-verified-professional': 3,
+}
+
+// The answer a preview shows: the most senior expert's, the earliest if tied
+export function leadAnswer(answers: CommunityAnswer[]): CommunityAnswer | undefined {
+  return answers.reduce<CommunityAnswer | undefined>(
+    (best, answer) => (!best || TIER_RANK[answer.tierId] > TIER_RANK[best.tierId] ? answer : best),
+    undefined,
+  )
+}
+
+// Endorsed replies first, otherwise oldest first
+export function sortOwnerReplies(replies: OwnerReply[]): OwnerReply[] {
+  return [...replies].sort((a, b) => Number(Boolean(b.endorsedBy)) - Number(Boolean(a.endorsedBy)) || a.postedAt.localeCompare(b.postedAt))
+}
+
 // "Senior", for "Answered by Dr Maya Patel · Senior"
 export function tierShortLabel(tierId: ExpertTierId): string {
   const short: Record<ExpertTierId, string> = {
@@ -390,29 +419,31 @@ export function yourPetsSpecies(pets: PetProfile[], activePetId: string | 'all')
 export type FeedItem = {
   post: CommunityPost
   own: boolean
-  // Null for an own question with no pet chosen
-  speciesId: SpeciesId | null
-  // The owner's pet, for an own question about one
-  pet?: PetProfile
+  // Empty for an own question with no pet chosen; several when it's about several pets
+  speciesIds: SpeciesId[]
+  // The owner's pets, for an own question about them
+  pets: PetProfile[]
 }
 
 // The Community feed shows every post; the only filter is by species
 export type FeedFilter = 'all' | SpeciesId
 
 export function ownQuestionAsPost(question: OwnQuestion, pets: PetProfile[]): FeedItem {
-  const pet = pets.find((p) => p.id === question.petId)
+  const about = pets.filter((p) => question.petIds.includes(p.id))
+  // Breed and age only make sense for a single pet
+  const pet = about.length === 1 ? about[0] : undefined
   return {
     own: true,
-    pet,
-    speciesId: pet?.speciesId ?? null,
+    pets: about,
+    speciesIds: [...new Set(about.map((p) => p.speciesId))],
     post: {
       id: question.id,
-      petName: pet?.name ?? '',
-      speciesId: pet?.speciesId ?? 'other',
+      petName: about.map((p) => p.name).join(' & '),
+      speciesId: about[0]?.speciesId ?? 'other',
       breed: pet?.breed ?? '',
       age: pet ? petAge(pet) : '',
-      image: pet?.image ?? '',
-      imagePosition: pet?.imagePosition,
+      image: about[0]?.image ?? '',
+      imagePosition: about[0]?.imagePosition,
       topics: question.topics,
       postedAt: question.postedAt,
       ownerFirstName: owner.firstName,
@@ -443,7 +474,7 @@ function ownReplyAsOwnerReply(reply: OwnReply): OwnerReply {
 export function buildFeed(questions: OwnQuestion[], pets: PetProfile[], replies: OwnReply[] = []): FeedItem[] {
   const items: FeedItem[] = [
     ...questions.map((question) => ownQuestionAsPost(question, pets)),
-    ...loadCommunityPosts().map((post) => ({ post, own: false, speciesId: post.speciesId })),
+    ...loadCommunityPosts().map((post) => ({ post, own: false, speciesIds: [post.speciesId], pets: [] })),
   ]
   return items
     .map((item) => {
@@ -458,13 +489,13 @@ export function buildFeed(questions: OwnQuestion[], pets: PetProfile[], replies:
 
 export function filterFeed(items: FeedItem[], filter: FeedFilter): FeedItem[] {
   if (filter === 'all') return items
-  return items.filter((item) => item.speciesId === filter)
+  return items.filter((item) => item.speciesIds.includes(filter))
 }
 
 // Home's preview: posts about the species the owner keeps (no filter label is shown there)
 export function postsForSpecies(items: FeedItem[], species: SpeciesId[]): FeedItem[] {
   if (species.length === 0) return items
-  return items.filter((item) => item.speciesId !== null && species.includes(item.speciesId))
+  return items.filter((item) => item.speciesIds.some((id) => species.includes(id)))
 }
 
 // Filter chip labels: "Dogs", "Cats", "Small pets"
@@ -514,9 +545,13 @@ function isOwnQuestion(item: unknown): item is OwnQuestion {
     && typeof question.postedAt === 'string' && Array.isArray(question.topics)
 }
 
-// Stored newest first
+// Stored newest first. Questions saved before 2 Dec 2026 have a single petId instead of petIds.
 export function loadOwnQuestions(): OwnQuestion[] {
-  return readList(QUESTIONS_KEY, isOwnQuestion)
+  return readList(QUESTIONS_KEY, isOwnQuestion).map((question) => {
+    if (Array.isArray(question.petIds)) return question
+    const legacy = (question as { petId?: string | null }).petId
+    return { ...question, petIds: legacy ? [legacy] : [] }
+  })
 }
 
 export function saveOwnQuestions(questions: OwnQuestion[]) {

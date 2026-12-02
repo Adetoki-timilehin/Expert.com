@@ -104,6 +104,12 @@ export type PetProfile = {
   indoor?: boolean
   conditions: string[]
   medications: string[]
+  // Added 2 Dec 2026; optional so older saved pets still load
+  allergies?: string[]
+  diet?: string
+  insurer?: string
+  // Anything else the owner wants experts to know
+  notes?: string
   vaccinations: Vaccination[]
   vetPractice: { name: string }
   // Photo URL; empty shows initials (PetAvatar also falls back if the photo fails to load)

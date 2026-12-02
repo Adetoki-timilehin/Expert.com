@@ -1,6 +1,6 @@
 import { tiers } from '../../data/tiers'
 import { consultationStatusLabel, formatShortDate, type ActivePet, type PastConsultation, type PetProfile } from '../../data/household'
-import { ChevronRight, SectionLabel } from './ClientAtoms'
+import { AccentBtn, ChevronRight, SectionLabel } from './ClientAtoms'
 import OngoingCard from './OngoingCard'
 import PetAvatar from './PetAvatar'
 import type { OngoingConsultation } from './ongoingConsultation'
@@ -44,6 +44,14 @@ export default function ConsultationsScreen({
         )}
       </div>
 
+      {/* The main service, so it leads the tab */}
+      <AccentBtn onClick={onAskExpert} className="mb-6">
+        Ask an expert
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3 8h10M9 4l4 4-4 4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </AccentBtn>
+
       {/* One at a time in the demo, so it always shows, whichever pet is selected */}
       {ongoing && (
         <section className="mb-5" aria-label="Ongoing">
@@ -56,12 +64,9 @@ export default function ConsultationsScreen({
         <SectionLabel className="mb-2">Past</SectionLabel>
         {past.length === 0 ? (
           <div className="rounded-3xl p-4 border bg-[var(--color-slate-900)] border-[var(--color-slate-700)]">
-            <p className="text-[12px] text-[var(--color-slate-400)] mb-3">
+            <p className="text-[12px] text-[var(--color-slate-400)]">
               {pet ? `No past consultations for ${pet.name} yet.` : 'No past consultations yet.'}
             </p>
-            <button type="button" onClick={onAskExpert} className="min-h-10 text-[12px] font-semibold text-[var(--color-accent-text)]">
-              Ask an expert ›
-            </button>
           </div>
         ) : (
           <div className="rounded-3xl px-4 border divide-y bg-[var(--color-slate-900)] border-[var(--color-slate-700)] divide-[var(--color-slate-800)]">

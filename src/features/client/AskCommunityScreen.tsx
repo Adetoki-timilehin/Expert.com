@@ -7,22 +7,24 @@ import PetAvatar from './PetAvatar'
 
 export default function AskCommunityScreen({
   pets,
-  defaultPetId,
   onPost,
 }: {
   pets: PetProfile[]
-  // Preselected pet (the one selected on Home), or null
-  defaultPetId: string | null
   onPost: (question: Omit<OwnQuestion, 'id' | 'postedAt'>) => void
 }) {
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
-  const [petId, setPetId] = useState<string | null>(defaultPetId)
+  // None by default: a general question needn't be about a pet
+  const [petIds, setPetIds] = useState<string[]>([])
   const [topics, setTopics] = useState<TopicId[]>([])
   const [emergency, setEmergency] = useState(false)
   const [showEmergencyCard, setShowEmergencyCard] = useState(false)
 
   const ready = title.trim().length > 0 && topics.length > 0
+
+  function togglePet(id: string) {
+    setPetIds((current) => (current.includes(id) ? current.filter((p) => p !== id) : [...current, id]))
+  }
 
   function toggleTopic(id: TopicId) {
     setTopics((current) => (current.includes(id) ? current.filter((t) => t !== id) : [...current, id]))
@@ -47,7 +49,7 @@ export default function AskCommunityScreen({
       <div className="pt-2 pb-5">
         <h1 className="text-[var(--color-slate-100)] text-[19px] font-semibold leading-tight">Ask the community</h1>
         <p className="text-[12px] mt-1 text-[var(--color-slate-400)]">
-          Our experts answer questions here for everyone to read.
+          Anyone can read it. Experts and other owners can reply.
         </p>
       </div>
 
@@ -83,19 +85,14 @@ export default function AskCommunityScreen({
         </label>
 
         {pets.length > 0 && (
-          <div role="group" aria-label="Which pet is it about? (optional)">
+          <div role="group" aria-label="Which pets is it about? (optional, pick any)">
             <p className="text-[13px] font-medium mb-2 text-[var(--color-slate-200)]">
-              Which pet is it about?<span className="text-[var(--color-slate-400)]"> (optional)</span>
+              Which pets is it about?<span className="text-[var(--color-slate-400)]"> (optional, pick any)</span>
             </p>
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-2">
               {pets.map((pet) => (
-                <AvatarChoice
-                  key={pet.id}
-                  label={pet.name}
-                  selected={petId === pet.id}
-                  onClick={() => setPetId(petId === pet.id ? null : pet.id)}
-                >
-                  <PetAvatar pet={pet} decorative />
+                <AvatarChoice key={pet.id} label={pet.name} selected={petIds.includes(pet.id)} onClick={() => togglePet(pet.id)}>
+                  <PetAvatar pet={pet} size="sm" decorative />
                 </AvatarChoice>
               ))}
             </div>
@@ -139,7 +136,7 @@ export default function AskCommunityScreen({
         <AccentBtn onClick={() => setShowEmergencyCard(true)} className="mt-auto">Get help now</AccentBtn>
       ) : (
         <AccentBtn
-          onClick={() => ready && onPost({ title: title.trim(), details: details.trim(), petId, topics })}
+          onClick={() => ready && onPost({ title: title.trim(), details: details.trim(), petIds, topics })}
           disabled={!ready}
           className="mt-auto"
         >

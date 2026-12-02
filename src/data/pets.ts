@@ -12,11 +12,26 @@ export const speciesOptions: { id: SpeciesId; label: string; noun: string; hint?
   { id: 'dog', label: 'Dog', noun: 'dog' },
   { id: 'cat', label: 'Cat', noun: 'cat' },
   { id: 'rabbit', label: 'Rabbit', noun: 'rabbit' },
-  { id: 'small-pet', label: 'Small pet', noun: 'small pet', hint: 'Hamster, guinea pig, gerbil…' },
+  { id: 'small-pet', label: 'Small pet', noun: 'small pet', hint: 'Guinea pig, hamster, rat, mouse, gerbil, chinchilla…' },
   { id: 'bird', label: 'Bird', noun: 'bird' },
   { id: 'reptile', label: 'Reptile', noun: 'reptile' },
   { id: 'other', label: 'Other', noun: 'pet' },
 ]
+
+// Breed matters for dogs, cats and rabbits. For other pets the useful question is what kind of
+// animal it is (a guinea pig and a hamster are both "small pets").
+export function breedField(speciesId: SpeciesId): { label: string; placeholder: string } {
+  const fields: Record<SpeciesId, { label: string; placeholder: string }> = {
+    dog: { label: 'Breed', placeholder: 'e.g. Labrador Retriever, or a cross' },
+    cat: { label: 'Breed', placeholder: 'e.g. Domestic shorthair' },
+    rabbit: { label: 'Breed', placeholder: 'e.g. Mini Lop' },
+    'small-pet': { label: 'What kind?', placeholder: 'e.g. Guinea pig, hamster, rat' },
+    bird: { label: 'What kind?', placeholder: 'e.g. Budgie, cockatiel' },
+    reptile: { label: 'What kind?', placeholder: 'e.g. Leopard gecko, corn snake' },
+    other: { label: 'What kind of animal?', placeholder: 'e.g. Ferret, tortoise' },
+  }
+  return fields[speciesId]
+}
 
 export type TopicId =
   | 'health'

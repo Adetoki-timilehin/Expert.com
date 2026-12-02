@@ -1,5 +1,5 @@
 import { topicOptions } from '../../data/pets'
-import { agoLabel, findExpert, petLine, tierShortLabel, type FeedItem } from '../../data/community'
+import { agoLabel, findExpert, leadAnswer, petLine, tierShortLabel, type FeedItem } from '../../data/community'
 import { ExpertPhoto } from './ClientAtoms'
 import PetAvatar from './PetAvatar'
 import { PawIcon } from './PetSwitcher'
@@ -17,7 +17,7 @@ export function PostAvatar({ item, size = 'md' }: { item: FeedItem; size?: 'sm' 
   }
   return (
     <PetAvatar
-      pet={item.pet ?? { name: post.petName, image: post.image, imagePosition: post.imagePosition, avatarTone: 3 }}
+      pet={item.pets[0] ?? { name: post.petName, image: post.image, imagePosition: post.imagePosition, avatarTone: 3 }}
       size={size}
       decorative
     />
@@ -41,7 +41,8 @@ export function TopicTags({ topics }: { topics: FeedItem['post']['topics'] }) {
 // A question in the feed (and on Home): pet, title, tags, who answered, and how many owners replied
 export default function CommunityCard({ item, onOpen, compact = false }: { item: FeedItem; onOpen: () => void; compact?: boolean }) {
   const { post } = item
-  const first = post.answers[0]
+  // The most senior expert leads the preview (a Senior over an Academy answer)
+  const first = leadAnswer(post.answers)
   const firstExpert = first ? findExpert(first.expertName) : undefined
   const more = post.answers.length - 1
   const replies = post.ownerReplies.length

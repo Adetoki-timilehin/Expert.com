@@ -57,8 +57,9 @@ export type ClientTab = 'home' | 'community' | 'consultations' | 'account'
 
 const TABS: { id: ClientTab; label: string }[] = [
   { id: 'home', label: 'Home' },
-  { id: 'community', label: 'Community' },
+  // Consultations before Community: expert help is the main service
   { id: 'consultations', label: 'Consultations' },
+  { id: 'community', label: 'Community' },
   { id: 'account', label: 'Account' },
 ]
 
@@ -244,7 +245,7 @@ export default function ClientApp() {
       const id = `pet-${Date.now()}`
       setPets((current) => [
         ...current,
-        { ...values, id, vaccinations: [], vetPractice: { name: '' }, image: '', avatarTone: current.length % avatarToneCount, updatedAt },
+        { ...values, id, vaccinations: [], avatarTone: current.length % avatarToneCount, updatedAt },
       ])
       setActivePet(id)
     }
@@ -318,7 +319,6 @@ export default function ClientApp() {
     content = (
       <AskCommunityScreen
         pets={pets}
-        defaultPetId={resolvedActivePet === 'all' ? null : resolvedActivePet}
         onPost={postQuestion}
       />
     )
@@ -461,7 +461,7 @@ function ClientTabs({ current, onSelect }: { current: ClientTab; onSelect: (tab:
             type="button"
             onClick={() => onSelect(tab.id)}
             aria-current={active ? 'page' : undefined}
-            className={`${tab.id === 'consultations' ? 'flex-[1.3]' : 'flex-1'} min-w-0 min-h-12 py-1.5 rounded-full text-[10px] font-semibold transition-colors flex flex-col items-center justify-center gap-0.5`}
+            className={`${tab.id === 'consultations' ? 'flex-[1.3]' : 'flex-1'} min-w-0 min-h-12 py-1.5 rounded-full text-[9px] font-semibold transition-colors flex flex-col items-center justify-center gap-0.5`}
             style={{
               color: active ? 'var(--color-accent-text)' : 'var(--color-slate-400)',
               background: active ? 'var(--color-accent-soft)' : 'transparent',

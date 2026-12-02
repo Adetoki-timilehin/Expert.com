@@ -281,6 +281,8 @@ export function TierBadge({ tierId, size = 'sm' }: { tierId: ExpertTierId; size?
 }
 
 /** A round avatar with a label underneath, toggled on and off (pet pickers) */
+// A pet as a pill: small photo plus name. Pills rather than ringed circles, which read as
+// Instagram or WhatsApp stories. Selected is filled with the accent tint and ticked.
 export function AvatarChoice({
   label,
   selected,
@@ -290,22 +292,32 @@ export function AvatarChoice({
   label: string
   selected: boolean
   onClick: () => void
+  // A small (32px) avatar or icon
   children: ReactNode
 }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={selected} className="flex flex-col items-center gap-1.5 w-16">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className="inline-flex items-center gap-2 min-h-11 pl-1 pr-3.5 rounded-full border transition-colors"
+      style={{
+        background: selected ? 'var(--color-accent-soft)' : 'var(--color-slate-900)',
+        borderColor: selected ? 'var(--color-accent)' : 'var(--color-slate-700)',
+      }}
+    >
+      {children}
       <span
-        className="rounded-full p-0.5 border-2 transition-colors"
-        style={{ borderColor: selected ? 'var(--color-accent)' : 'transparent' }}
-      >
-        {children}
-      </span>
-      <span
-        className="max-w-full truncate text-[11px] font-semibold"
-        style={{ color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}
+        className="max-w-[9rem] truncate text-[13px] font-semibold"
+        style={{ color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-200)' }}
       >
         {label}
       </span>
+      {selected && (
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="-ml-0.5 flex-shrink-0">
+          <path d="M3.5 8.5l3 3 6-7" stroke="var(--color-accent-text)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      )}
     </button>
   )
 }

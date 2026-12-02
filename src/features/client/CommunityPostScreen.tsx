@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { lowestPrice } from '../../data/pets'
-import { agoLabel, findExpert, petLine, REPLY_MAX, type FeedItem, type OwnerReply } from '../../data/community'
+import { agoLabel, findExpert, petLine, REPLY_MAX, sortOwnerReplies, type FeedItem, type OwnerReply } from '../../data/community'
 import { AccentBtn, ExpertPhoto, SectionLabel, Sheet, TierBadge } from './ClientAtoms'
 import { PostAvatar, TopicTags } from './CommunityCard'
 
@@ -36,8 +35,19 @@ function OwnerReplyCard({
   onToggleHelpful: () => void
   onDelete: () => void
 }) {
+  const endorser = reply.endorsedBy ? findExpert(reply.endorsedBy.expertName) : undefined
   return (
-    <article className="rounded-3xl p-4 bg-[var(--color-slate-800)]">
+    <article
+      className="rounded-3xl p-4 border bg-[var(--color-slate-800)]"
+      style={{ borderColor: reply.endorsedBy ? 'var(--color-accent-border)' : 'transparent' }}
+    >
+      {reply.endorsedBy && (
+        <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
+          {endorser && <ExpertPhoto expert={endorser} decorative className="w-5 h-5 rounded-full object-cover" />}
+          <span className="text-[11px] font-semibold text-[var(--color-accent-text)]">Endorsed by {reply.endorsedBy.expertName}</span>
+          <TierBadge tierId={reply.endorsedBy.tierId} />
+        </div>
+      )}
       <p className="text-[12px] font-semibold text-[var(--color-slate-100)]">
         {reply.own ? 'You' : reply.authorFirstName}
         {reply.authorContext && <span className="font-normal text-[var(--color-slate-400)]"> · {reply.authorContext}</span>}
@@ -94,7 +104,7 @@ export default function CommunityPostScreen({
       <p className="text-[11px] mb-3 text-[var(--color-slate-400)]">Personal experiences, not expert advice.</p>
       {post.ownerReplies.length > 0 && (
         <div className="space-y-2 mb-3">
-          {post.ownerReplies.map((reply) => (
+          {sortOwnerReplies(post.ownerReplies).map((reply) => (
             <OwnerReplyCard
               key={reply.id}
               reply={reply}
@@ -133,7 +143,7 @@ export default function CommunityPostScreen({
       </div>
     </section>
   )
-  const askLabel = `Ask an expert privately · from £${lowestPrice()}`
+  const askLabel = 'Ask an expert privately'
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">

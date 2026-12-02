@@ -1,8 +1,8 @@
-import { type ReactNode } from 'react'
 import type { ActivePet, PetProfile } from '../../data/household'
+import { AvatarChoice } from './ClientAtoms'
 import PetAvatar from './PetAvatar'
 
-// Row of round avatars at the top of Home. Hidden by the caller when there's only one pet.
+// Row of pet pills at the top of Home. Hidden by the caller when there's only one pet.
 // Toggle buttons (aria-pressed) rather than radios, so no arrow-key handling is needed.
 export default function PetSwitcher({
   pets,
@@ -17,69 +17,32 @@ export default function PetSwitcher({
 }) {
   return (
     <div className="-mx-5 px-5 mb-5 overflow-x-auto">
-      <div className="flex gap-4 w-max">
-        <div className="flex gap-4" role="group" aria-label="Show pet">
-          <SwitcherItem label="All pets" selected={active === 'all'} onClick={() => onSelect('all')}>
-            <div
-              className="w-12 h-12 rounded-full flex items-center justify-center"
-              style={{ background: 'var(--color-slate-800)' }}
-            >
-              <PawIcon />
-            </div>
-          </SwitcherItem>
+      <div className="flex gap-2 w-max">
+        <div className="flex gap-2" role="group" aria-label="Show pet">
+          <AvatarChoice label="All pets" selected={active === 'all'} onClick={() => onSelect('all')}>
+            <span className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--color-slate-800)]">
+              <PawIcon size={14} />
+            </span>
+          </AvatarChoice>
           {pets.map((pet) => (
-            <SwitcherItem key={pet.id} label={pet.name} selected={active === pet.id} onClick={() => onSelect(pet.id)}>
-              <PetAvatar pet={pet} decorative />
-            </SwitcherItem>
+            <AvatarChoice key={pet.id} label={pet.name} selected={active === pet.id} onClick={() => onSelect(pet.id)}>
+              <PetAvatar pet={pet} size="sm" decorative />
+            </AvatarChoice>
           ))}
         </div>
-        <button type="button" onClick={onAdd} aria-label="Add a pet" className="flex flex-col items-center gap-1.5 w-14">
-          <span
-            className="w-12 h-12 rounded-full flex items-center justify-center border border-dashed"
-            style={{ borderColor: 'var(--color-slate-600)' }}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M8 3v10M3 8h10" stroke="var(--color-slate-400)" strokeWidth="1.8" strokeLinecap="round"/>
-            </svg>
-          </span>
-          <span className="text-[11px] font-semibold text-[var(--color-slate-400)]">Add</span>
+        <button
+          type="button"
+          onClick={onAdd}
+          aria-label="Add a pet"
+          className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-full border border-dashed text-[13px] font-semibold border-[var(--color-slate-600)] text-[var(--color-slate-400)]"
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+          </svg>
+          Add
         </button>
       </div>
     </div>
-  )
-}
-
-function SwitcherItem({
-  label,
-  selected,
-  onClick,
-  children,
-}: {
-  label: string
-  selected: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onClick}
-      className="flex flex-col items-center gap-1.5 w-14"
-    >
-      <span
-        className="rounded-full p-0.5 border-2 transition-colors"
-        style={{ borderColor: selected ? 'var(--color-accent)' : 'transparent' }}
-      >
-        {children}
-      </span>
-      <span
-        className="max-w-full truncate text-[11px] font-semibold"
-        style={{ color: selected ? 'var(--color-accent-text)' : 'var(--color-slate-400)' }}
-      >
-        {label}
-      </span>
-    </button>
   )
 }
 

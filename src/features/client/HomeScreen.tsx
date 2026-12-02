@@ -1,4 +1,3 @@
-import { lowestPrice } from '../../data/pets'
 import { owner, petAge, sortByDue, type ActivePet, type PetProfile, type Reminder } from '../../data/household'
 import { ArrowIcon, ChevronRight, SectionLabel } from './ClientAtoms'
 import type { FeedItem } from '../../data/community'
@@ -60,7 +59,7 @@ export default function HomeScreen({
         <span className="min-w-0 flex-1">
           <span className="block font-display text-[22px] leading-tight text-white">Ask an expert</span>
           <span className="block text-[12px] mt-1 leading-snug text-white/85">
-            Chat or call a vet or pet expert · from £{lowestPrice()}
+            Chat or call a vet or pet expert
           </span>
         </span>
         <span className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-white/15">
@@ -132,10 +131,10 @@ export default function HomeScreen({
               <span className="block text-[12px] font-semibold mt-2 text-[var(--color-accent-text)]">View profile ›</span>
             </span>
           </button>
+          {askCard}
           {ongoingCard}
           <DueSoon reminders={dueSoon} petById={petById} showAvatars={false} onDone={onDone} onSeeAll={onSeeAll} />
           {community}
-          {askCard}
         </>
       ) : (
         <>

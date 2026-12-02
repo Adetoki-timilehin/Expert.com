@@ -32,10 +32,7 @@ export default function CommunityScreen({
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-28 animate-fade-in">
       <div className="flex items-end justify-between gap-3 pt-2 pb-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-[30px] leading-tight text-[var(--color-slate-100)]">Community</h1>
-          <p className="text-[12px] text-[var(--color-slate-400)]">Questions from pet owners, answered by our experts</p>
-        </div>
+        <h1 className="min-w-0 font-display text-[30px] leading-tight text-[var(--color-slate-100)]">Community</h1>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
             type="button"
